@@ -1,0 +1,65 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -X utf8 \"$CLAUDE_PROJECT_DIR/.claude/kitweb/direcao.py\" 2>/dev/null || python3 -X utf8 \"$CLAUDE_PROJECT_DIR/.claude/kitweb/direcao.py\" 2>/dev/null || true",
+            "timeout": 10,
+            "shell": "bash"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -X utf8 \"$CLAUDE_PROJECT_DIR/.claude/kitweb/direcao.py\" 2>/dev/null || python3 -X utf8 \"$CLAUDE_PROJECT_DIR/.claude/kitweb/direcao.py\" 2>/dev/null || true",
+            "timeout": 10,
+            "shell": "bash"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -X utf8 \"$CLAUDE_PROJECT_DIR/.claude/kitweb/direcao.py\" 2>/dev/null || python3 -X utf8 \"$CLAUDE_PROJECT_DIR/.claude/kitweb/direcao.py\" 2>/dev/null || true",
+            "timeout": 10,
+            "shell": "bash"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -X utf8 \"$CLAUDE_PROJECT_DIR/.claude/kitweb/direcao.py\" 2>/dev/null || python3 -X utf8 \"$CLAUDE_PROJECT_DIR/.claude/kitweb/direcao.py\" 2>/dev/null || true",
+            "timeout": 10,
+            "shell": "bash"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py -X utf8 \"$CLAUDE_PROJECT_DIR/.claude/kitweb/direcao.py\" 2>/dev/null || python3 -X utf8 \"$CLAUDE_PROJECT_DIR/.claude/kitweb/direcao.py\" 2>/dev/null || true",
+            "timeout": 10,
+            "shell": "bash"
+          }
+        ]
+      }
+    ]
+  }
+}

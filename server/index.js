@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { audit, body, clientKey, error, guard, json, login, logout, isPublicIcon, isPublicPwaAsset, requireOwner, securityError, session } from './security.js'
-import { addText, alive, cancelUpload, cleanup, cleanupRoom, closeRoom, createRoom, finishUpload, items, limits, rooms, sendFile, startUpload, touch, ttlMs, uploadState, validRoom, writeChunk } from './storage.js'
+import { addText, alive, cancelUpload, cleanup, cleanupRoom, closeRoom, createRoom, finishUpload, items, limits, roomByPin, roomPin, rooms, sendFile, startUpload, touch, ttlMs, uploadState, validRoom, writeChunk } from './storage.js'
 import {relay} from './relay.js'
 import {thumbnail} from './thumbnails.js'
 import {documentPreview} from './previews.js'
@@ -20,20 +20,42 @@ function roomQuota(req){
  if(recent.length>=ROOMS_PER_HOUR)throw error(429,'Você criou muitas salas em pouco tempo. Tente novamente mais tarde.')
  recent.push(now);roomCreations.set(k,recent);if(roomCreations.size>10000)roomCreations.clear()
 }
+// Entrada por código: só erros contam, e acertar não zera a conta. O teto global freia ataque de muitos endereços;
+// quem já está na sala, ou usa o link/QR, não passa por aqui.
+const JOIN_MAX=Number(process.env.JOIN_MAX_ATTEMPTS||10),JOIN_GLOBAL=Number(process.env.JOIN_GLOBAL_ATTEMPTS||200),JOIN_WINDOW=15*60e3
+if(![JOIN_MAX,JOIN_GLOBAL].every(n=>Number.isInteger(n)&&n>0))throw new Error('Limites de entrada inválidos.')
+let joinMisses=[]
+async function join(req,res){
+ const {code}=await body(req,256,['code']);if(typeof code!=='string'||!/^\d{6}$/.test(code))throw error(400,'Digite os 6 números do código.')
+ const k=clientKey(req),now=Date.now();joinMisses=joinMisses.filter(m=>now-m.at<JOIN_WINDOW);const mine=joinMisses.filter(m=>m.k===k)
+ if(mine.length>=JOIN_MAX||joinMisses.length>=JOIN_GLOBAL){const oldest=mine.length>=JOIN_MAX?mine[0]:joinMisses[0],retry=Math.max(1,Math.ceil((oldest.at+JOIN_WINDOW-now)/1000));audit(req,'room-join','','blocked');return json(res,429,{erro:'Muitas tentativas. Aguarde ou use o link da sala.',retryAfter:retry},{'Retry-After':String(retry)})}
+ const c=roomByPin(code);if(!c){joinMisses.push({k,at:now});audit(req,'room-join','','denied');throw error(404,'Nenhuma sala com esse código.')}
+ audit(req,'room-join',c);return json(res,200,{code:c})
+}
+// Presença: quantos aparelhos consultaram a sala há pouco. Só em memória, identificador sorteado por página.
+const presence=new Map(),PRESENCE_MS=9000
+function devices(req,c){
+ const now=Date.now(),id=req.headers['x-passagem-device'],m=presence.get(c)||new Map()
+ for(const[k,t]of m)if(now-t>PRESENCE_MS)m.delete(k)
+ if(/^[a-f0-9]{16}$/.test(id||'')&&(m.has(id)||m.size<50))m.set(id,now)
+ if(m.size)presence.set(c,m);else presence.delete(c)
+ return m.size
+}
 async function api(req,res,url){
  const parts=url.pathname.split('/').filter(Boolean).slice(1)
  if(parts[0]==='relay')return relay(req,res,parts.slice(1))
  if(parts.length===1&&parts[0]==='session'&&req.method==='GET'){const s=session(req);return json(res,200,{isAdmin:!!s,...(s?{csrfToken:s.csrf}:{})})}
  if(parts.length===1&&parts[0]==='login'&&req.method==='POST')return login(req,res)
  if(parts.length===1&&parts[0]==='logout'&&req.method==='POST')return logout(req,res)
- if(parts.length===1&&parts[0]==='rooms'&&req.method==='POST'){if(!session(req))roomQuota(req);const c=createRoom();audit(req,'room-create',c);return json(res,201,{code:c})}
+ if(parts.length===1&&parts[0]==='join'&&req.method==='POST')return join(req,res)
+ if(parts.length===1&&parts[0]==='rooms'&&req.method==='POST'){if(!session(req))roomQuota(req);const c=createRoom();audit(req,'room-create',c);return json(res,201,{code:c,pin:roomPin(c)})}
  if(parts.length===2&&parts[0]==='rooms'&&req.method==='DELETE'){requireOwner(req);if(!validRoom(parts[1]))throw error(404,'Sala não encontrada.');closeRoom(parts[1]);audit(req,'room-close',parts[1]);return json(res,200,{ok:true})}
  const [c,kind,id,operation]=parts
  if(!validRoom(c))throw error(404,'Sala não encontrada.')
  if(c==='1')requireOwner(req)
  cleanupRoom(c)
  if(!alive(c))throw error(404,'Sala não encontrada ou expirada.')
- if(parts.length===1&&req.method==='GET')return json(res,200,{items:items(c),ttlHours:c==='1'?null:ttlMs/3600e3,itemTtlHours:ttlMs/3600e3,...limits,isPrivate:c==='1',isAdmin:!!session(req),...(c==='1'?{sharedRooms:rooms()}:{})})
+ if(parts.length===1&&req.method==='GET')return json(res,200,{items:items(c),ttlHours:c==='1'?null:ttlMs/3600e3,itemTtlHours:ttlMs/3600e3,now:Date.now(),...limits,isPrivate:c==='1',pin:roomPin(c),devices:devices(req,c),isAdmin:!!session(req),...(c==='1'?{sharedRooms:rooms()}:{})})
  if(parts.length===2&&kind==='text'&&req.method==='POST'){const {text}=await body(req,1024*1024,['text']);const item=addText(c,text);audit(req,'text-create',c);return json(res,201,item)}
  if(parts.length===2&&kind==='uploads'&&req.method==='POST'){const data=await body(req,2048,['name','size','type']);const upload=startUpload(c,data);audit(req,'upload-start',c);return json(res,201,upload)}
  if(parts.length===3&&kind==='uploads'){
@@ -93,4 +115,5 @@ http.createServer({requestTimeout:120000,headersTimeout:15000,maxHeaderSize:1638
   return staticFile(req,res,url)
  })().catch(e=>securityError(req,res,e))
 }).listen(PORT,()=>console.log(`Passagem em :${PORT}`))
+setInterval(()=>{const now=Date.now();for(const[c,m]of presence)if([...m.values()].every(t=>now-t>PRESENCE_MS))presence.delete(c)},60000).unref()
 setInterval(()=>{try{cleanup()}catch(e){console.error(JSON.stringify({event:'cleanup-failed',code:e.code||'internal'}))}},60000).unref()

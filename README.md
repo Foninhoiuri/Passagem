@@ -2,7 +2,7 @@
 
 Transferência de textos, Markdown, código, comandos e arquivos entre aparelhos: https://sync.iia.api.br.
 
-A sala `/1` é privada e permanente. Entre com a senha para acessar seus itens e criar salas compartilhadas. Os convidados entram pelo link, sem senha, e podem enviar e apagar itens dessa sala. O link concede acesso: compartilhe apenas com as pessoas desejadas.
+A sala `/1` é privada e permanente. Entre com a senha para acessar seus itens e criar salas compartilhadas. Os convidados entram pelo link, pelo QR ou pelo código de 6 números (que só serve para entrar, com limite de tentativas), sem senha, e podem enviar e apagar itens dessa sala. O link concede acesso: compartilhe apenas com as pessoas desejadas.
 
 Cada item expira 24 horas após o envio, mesmo se outros itens forem adicionados. Uma sala compartilhada é removida quando fica sem itens e sem transferências pendentes. Salas novas vazias têm uma tolerância de 24 horas. A sala privada permanece vazia.
 
@@ -20,9 +20,9 @@ Validação: `npm test`, `npm --prefix web run build` e `docker build -t passage
 
 ## Publicação
 
-Docker Compose no Portainer, volume persistente `passagem-data`, usuário sem privilégios, sistema de arquivos somente leitura, limite de memória de 512 MiB. A rede externa `proxy` precisa existir. O Cloudflare Tunnel encaminha para `http://passagem:3000`; a porta 8090 fica restrita ao loopback do host. Configure `TRUST_PROXY_CIDRS` com a rede real do tunnel. Nunca exponha diretamente uma interface que aceite cabeçalhos de proxy confiável.
+Imagem `ghcr.io/foninhoiuri/passagem:VERSÃO`, montada e testada pelo GitHub Actions (versão no `package.json` e no `docker-compose.yml`). Docker Compose no Portainer, volume persistente `passagem-data`, usuário sem privilégios, sistema de arquivos somente leitura, limite de memória de 512 MiB. A rede externa `proxy` precisa existir. O Cloudflare Tunnel encaminha para `http://passagem:3000`; a porta 8090 fica restrita ao loopback do host. Configure `TRUST_PROXY_CIDRS` com a rede real do tunnel. Nunca exponha diretamente uma interface que aceite cabeçalhos de proxy confiável.
 
-`APP_VERSION` é o SHA aprovado no build e fica disponível em `/version`. Preserve o volume e faça backup com teste de restauração antes de atualizar. As sessões são revogadas ao reiniciar.
+`APP_VERSION` é o SHA gravado na imagem pelo CI e fica disponível em `/version`. Preserve o volume e faça backup com teste de restauração antes de atualizar. As sessões são revogadas ao reiniciar.
 
 A API usa `/api/session`, `/api/login`, `/api/logout`, `/api/rooms` e `/api/{sala}`. As operações privadas exigem cookie de sessão e CSRF; salas compartilhadas usam códigos aleatórios. Não coloque senha no URL ou no armazenamento do navegador. Veja [a conferência de segurança](docs/seguranca-2026-10-16.md) e [a marca](brand/README.md).
 

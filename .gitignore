@@ -8,3 +8,8 @@ data/
 *.log
 .DS_Store
 Thumbs.db
+.claude/skills/
+.claude/agents/impeccable-*
+.claude/kitweb/
+.impeccable/config.local.json
+.impeccable/review/*.png

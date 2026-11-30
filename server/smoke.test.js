@@ -7,6 +7,9 @@ import path from 'node:path'
 import net from 'node:net'
 import crypto from 'node:crypto'
 import sharp from 'sharp'
+process.env.ADMIN_PIN||='import-only-'+crypto.randomBytes(6).toString('hex');process.env.DATA_DIR||=fs.mkdtempSync(path.join(os.tmpdir(),'passagem-unit-'))
+const {network}=await import('./security.js')
+assert.equal(network('2001:db8::1'),network('2001:0db8:0:0:ffff::9'));assert.notEqual(network('2001:db8:0:1::1'),network('2001:db8::1'));assert.equal(network('203.0.113.7'),'203.0.113.7')
 import { setTimeout as delay } from 'node:timers/promises'
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'passagem-security-'))
 const testPin = crypto.randomBytes(12).toString('hex')
@@ -35,6 +38,16 @@ try{
  assert.equal((await req('/api/1/text','POST',{text:'secret',admin:true},true)).status,400,'unknown fields rejected')
  const privateText=await(await req('/api/1/text','POST',{text:'private-only'},true)).json()
  const c=await create(),other=await create()
+ // Short numeric code: entry only, never an API credential; misses are limited and successes do not reset them.
+ const pin=(await(await req('/api/'+c)).json()).pin;assert.match(pin,/^[1-9]\d{5}$/)
+ assert.equal((await(await req('/api/join','POST',{code:pin})).json()).code,c)
+ const dev=id=>req('/api/'+c,'GET',undefined,false,{'x-passagem-device':id}).then(r=>r.json()).then(j=>j.devices)
+ assert.equal(await dev('a'.repeat(16)),1);assert.equal(await dev('b'.repeat(16)),2);assert.equal(await dev('invalid'),2)
+ assert.equal((await req('/api/'+pin)).status,404,'code is not a room id')
+ assert.equal((await req('/api/join','POST',{code:'12'})).status,400)
+ for(let i=0;i<10;i++){assert.equal((await req('/api/join','POST',{code:'000000'})).status,404);if(i===8)assert.equal((await req('/api/join','POST',{code:pin})).status,200)}
+ assert.equal((await req('/api/join','POST',{code:pin})).status,429,'misses lock out code guessing')
+ assert.equal((await req('/api/'+c)).status,200,'members keep access during lockout')
  assert.equal((await req(`/api/${c}`)).status,200,'guests need no password')
  const text=await req(`/api/${c}/text`,'POST',{text:'guest message'});assert.equal(text.status,201)
  assert.equal((await req('/api/rooms','POST',undefined,false)).status,201,'guest can create rooms')

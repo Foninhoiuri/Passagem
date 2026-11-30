@@ -32,7 +32,9 @@ for (const cidr of (process.env.TRUST_PROXY_CIDRS || '').split(',').filter(Boole
 const peer = req => (req.socket.remoteAddress || '').replace(/^::ffff:/, '')
 export const trustedProxy = req => net.isIPv4(peer(req)) && trusted.check(peer(req), 'ipv4')
 const ip = req => trustedProxy(req) && net.isIP(req.headers['cf-connecting-ip'] || '') ? req.headers['cf-connecting-ip'] : peer(req)
-export const clientKey = req => sha(salt.toString('hex') + ip(req))
+// IPv6: a rede /64 inteira conta como um cliente, senão trocar de endereço zeraria os limites.
+export const network = a => { if (!net.isIPv6(a)) return a; const [l, r] = a.toLowerCase().split('%')[0].replace(/\d+\.\d+\.\d+\.\d+$/, '0:0').split('::'), L = l ? l.split(':') : [], R = r ? r.split(':') : []; return [...L, ...Array(r === undefined ? 0 : 8 - L.length - R.length).fill('0'), ...R].slice(0, 4).map(h => parseInt(h, 16).toString(16)).join(':') }
+export const clientKey = req => sha(salt.toString('hex') + network(ip(req)))
 const WINDOW = 15 * 60e3
 const MAX_FAILURES = Number(process.env.LOGIN_MAX_ATTEMPTS || 5)
 const ACCOUNT_MAX = Number(process.env.LOGIN_ACCOUNT_ATTEMPTS || 20)

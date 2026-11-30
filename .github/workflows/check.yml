@@ -1,11 +1,14 @@
 name: Verify Passagem
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
   pull_request:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,7 +21,16 @@ jobs:
       - run: npm run build
         working-directory: web
       - run: npm ci --omit=dev
-      - run: node server/smoke.test.js
-      - run: docker build -t passagem:ci .
+      - run: npm test
+      - run: docker build --build-arg APP_VERSION=${{ github.sha }} -t passagem:ci .
       - run: docker run --rm --memory=512m --read-only --tmpfs /tmp:size=32m,noexec,nosuid passagem:ci node server/thumbnail.test.js
       - run: docker run --rm --memory=512m --read-only --tmpfs /tmp:size=32m,noexec,nosuid passagem:ci node server/document-preview.test.js
+      # A imagem publicada é exatamente a que passou nos testes acima, e uma versão já publicada nunca é sobrescrita.
+      - name: Publish image
+        if: github.event_name == 'push'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          IMAGE=ghcr.io/foninhoiuri/passagem:$(node -p "require('./package.json').version")
+          echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then echo "$IMAGE already published"; else docker tag passagem:ci "$IMAGE"; docker push "$IMAGE"; fi

@@ -1,0 +1,15 @@
+/* Numero: cada dígito é uma roda de 1 linha; o dígito antigo sai e o novo entra, na direção da mudança (--dy). */
+.kw-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.kw-numero { position: relative; display: inline-block; font-variant-numeric: tabular-nums; }
+.kw-numero-fita { display: inline-flex; line-height: 1.15; }
+.kw-roda { --dy: -0.55em; position: relative; display: inline-block; height: 1.15em; overflow: hidden; }
+.kw-roda[data-sobe] { --dy: 0.55em; }
+.kw-dig { display: block; line-height: 1.15em; }
+.kw-dig-entra { animation: kw-dig-entra 0.3s var(--kw-mola); }
+.kw-dig-sai { position: absolute; left: 0; top: 0; pointer-events: none; animation: kw-dig-sai 0.3s var(--kw-mola) forwards; }
+.kw-roda-nova { animation: kw-roda-nova 0.3s var(--kw-mola); }
+.kw-simbolo { white-space: pre; }
+@keyframes kw-dig-entra { from { transform: translateY(var(--dy)); opacity: 0; filter: blur(2px); } }
+@keyframes kw-dig-sai { to { transform: translateY(calc(var(--dy) * -1)); opacity: 0; filter: blur(2px); } }
+@keyframes kw-roda-nova { from { opacity: 0; transform: scale(0.6); } }
+@media (prefers-reduced-motion: reduce) { .kw-dig-entra, .kw-dig-sai, .kw-roda-nova { animation: none; } .kw-dig-sai { display: none; } }
