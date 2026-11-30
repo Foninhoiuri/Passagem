@@ -1,5 +1,4 @@
-REPROVADO
+APROVADO
 
-Terceira revisão independente, 30/11/2026 (resumo fiel). Cinco das seis correções resolvidas, uma parcial. O cache do servidor passou em 3.000 operações aleatórias. Um bloqueador:
-B1. "Nova sala" descarta sem aviso o que entra enquanto a sala é criada (guardLeave(null) em Room.tsx). "Com o B1 corrigido não vejo outro motivo para segurar a publicação, e ele não pede nova revisão completa."
-Melhorias M1 a M7: linhas vazias, cache sob falha de disco, teste automático, código certo com algo guardado, contraste sobre glifos, desfoque no celular, contratos atrasados.
+Quarta conferência independente, 30/11/2026, sobre a 0.3.1 (resumo fiel): B1 resolvido, nenhum bloqueador novo, M1 e M2 conferidos por execução.
+Ressalvas: contraste sobre os glifos durante o envio sem medida nova; desfoque no celular correto no código, falta ver num iPhone; se a rede cair no teste automático do código copiado, ele não se repete naquela aba. Conferiu código e testes, sem navegador.
