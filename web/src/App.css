@@ -57,6 +57,7 @@ h2, h3 { font-family: var(--display); font-weight: 600; text-wrap: balance; lett
 @keyframes fundir { 55% { transform: translateX(calc(var(--d) * var(--passo))) scale(.92); background: var(--violeta); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .4); border-radius: .9rem; } to { transform: translateX(calc(var(--d) * var(--passo))) scale(1.12); background: var(--violeta); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .5), 0 .4rem 2rem rgb(127 86 217 / .8); border-radius: 1.4rem; } }
 @keyframes apagar { to { opacity: 0; } } @keyframes confirmar { from { opacity: 0; transform: scale(.3) rotate(-25deg); } to { opacity: 1; transform: none; } }
 @keyframes bater { 25% { transform: translateX(calc(var(--d) * var(--passo) * .34)); } 38% { transform: translateX(calc(var(--d) * var(--passo) * -.1)); } 52% { transform: translateX(.45rem); } 66% { transform: translateX(-.35rem); } 80% { transform: translateX(.2rem); } }
+@media (hover: none) { .veu .gradual-blur > div:not(:last-child) { display: none; } }
 .veu { position: fixed; z-index: -1; pointer-events: none; } .veu-lado { display: none; } .veu-baixo { inset: 34% 0 0; } .veu-topo { inset: 0 0 auto; height: 8.5rem; }
 .shell:not(:has(.room)) .veu-topo { display: none; } .stage-state, .stage-news, .stage .hint { text-shadow: 0 0 .6rem var(--noite), 0 0 .2rem var(--noite); }
 @keyframes cair { from { transform: translateY(-.4rem) scale(1.06); } }

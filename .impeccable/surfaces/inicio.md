@@ -2,7 +2,7 @@
 
 THESIS: seis números abrem a passagem; colar já cria uma.
 OWN-WORLD: noite violeta, marca grande e viva, dígitos enormes em Unbounded, faísca só para ligação e chegada.
-STORY: digitar o código do outro aparelho, ou criar a sala, ou colar e já passar.
+STORY: digitar o código do outro aparelho (completou, entra; já copiado, testa sozinho uma vez), ou criar a sala, ou colar e já passar.
 FIRST VIEWPORT: portal, seis casas para o código com teclado numérico, Criar sala e Colar e passar.
 DESKTOP: portal ocupa a metade esquerda; código, criar e colar ficam na direita.
 MARCA: esperando ao criar ou entrar; soltar ao arrastar um arquivo.

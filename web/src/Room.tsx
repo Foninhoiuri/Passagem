@@ -157,7 +157,7 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
   const create = async () => {
     if (!canLeave()) return
     setBusy('create')
-    try { const c = (await api('/api/rooms', { method: 'POST' })).code; guardLeave(null); go(c) } catch (e) { setError(message(e)) } finally { if (alive.current) setBusy('') }
+    try { const c = (await api('/api/rooms', { method: 'POST' })).code; go(c) } catch (e) { setError(message(e)) } finally { if (alive.current) setBusy('') }
   }
   // 6 números levam o texto junto: se não for sala, ele reaparece no início. Link de sala não vira item da outra sala.
   const enter = (i: { code: string; clip: Clip }) => { leavingWith.current = i; if (canLeave()) { guardLeave(null); go(i.code, /^\d{6}$/.test(i.code) ? [i.clip] : []) } leavingWith.current = null }

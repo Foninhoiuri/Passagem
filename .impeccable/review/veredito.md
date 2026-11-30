@@ -1,9 +1,5 @@
 REPROVADO
 
-Segunda revisão independente, 30/11/2026 (resumo fiel). Das seis correções anteriores, cinco resolvidas e uma parcial. Novas:
-1. CSS cortado trava a aba (expressão exponencial em kind.ts) e texto grande pesa.
-2. O início perde o que foi colado durante a criação da sala.
-3. O cartão reoferece o que já foi passado.
-4. O convite de código perde o texto colado.
-5. "Nova sala" trava se a pessoa cancela a saída.
-6. A 1024px os itens viram um por tela.
+Terceira revisão independente, 30/11/2026 (resumo fiel). Cinco das seis correções resolvidas, uma parcial. O cache do servidor passou em 3.000 operações aleatórias. Um bloqueador:
+B1. "Nova sala" descarta sem aviso o que entra enquanto a sala é criada (guardLeave(null) em Room.tsx). "Com o B1 corrigido não vejo outro motivo para segurar a publicação, e ele não pede nova revisão completa."
+Melhorias M1 a M7: linhas vazias, cache sob falha de disco, teste automático, código certo com algo guardado, contraste sobre glifos, desfoque no celular, contratos atrasados.

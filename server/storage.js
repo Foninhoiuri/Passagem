@@ -153,7 +153,7 @@ export function finishUpload(c,id) {
     signature(source,meta.name,meta.size)
     if (source !== bin(c,id)) fs.renameSync(source,bin(c,id))
     const item = { id, kind: 'file', name: meta.name, size: meta.size, at: Date.now() }
-    atomic(fileMeta(c,id),item); markUsed(c); fs.rmSync(upMeta(c,id), { force: true }); touch(c); return item
+    usageCache.delete(c); atomic(fileMeta(c,id),item); markUsed(c); fs.rmSync(upMeta(c,id), { force: true }); touch(c); return item
   } finally { unlock() }
 }
 export function cancelUpload(c,id) { if (!validId(id)) throw error(404,'Envio não encontrado.'); const unlock = lock(c,id); try { fs.rmSync(part(c,id),{force:true});fs.rmSync(upMeta(c,id),{force:true});touch(c) } finally { unlock() } }
@@ -169,7 +169,7 @@ export function addText(c,text) {
   if(typeof text!=='string'||!text.trim())throw error(400,'Texto vazio.')
   capacity(c,Buffer.byteLength(text))
   const item={id:crypto.randomBytes(16).toString('hex'),kind:'text',text,at:Date.now()}
-  atomic(fileMeta(c,item.id),item);markUsed(c);touch(c);return item
+  usageCache.delete(c);atomic(fileMeta(c,item.id),item);markUsed(c);touch(c);return item
 }
 export function closeRoom(c) { if(c==='1')throw error(400,'A sala privada não pode ser encerrada.');if([...active].some(key=>key.startsWith(c+':')))throw error(409,'Aguarde o envio em andamento antes de encerrar a sala.');usageCache.delete(c);fs.rmSync(roomDir(c),{recursive:true,force:true}) }
 export function cleanupRoom(c) {

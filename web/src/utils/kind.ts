@@ -17,12 +17,12 @@ export function fileKind(name: string, size: number): Kind {
 function sniff(t: string): string {
   if (/^\s*[[{]/.test(t)) try { JSON.parse(t); return 'json' } catch { /* Não é JSON. */ }
   if (/^\s*<(?:!doctype|html|\?xml|svg|div|head|body|section|script)\b/i.test(t)) return 'xml'
-  if (/^#!.*\bpython/.test(t) || /^\s*(?:def \w+\(.*\).*:|class \w+(?:\(.*\))?:|from [\w.]+ import |if __name__ ==)/m.test(t) || /^import [\w.]+(?: as \w+)?$/m.test(t)) return 'python'
+  if (/^#!.*\bpython/.test(t) || /^[ \t]*(?:def \w+\(.*\).*:|class \w+(?:\(.*\))?:|from [\w.]+ import |if __name__ ==)/m.test(t) || /^import [\w.]+(?: as \w+)?$/m.test(t)) return 'python'
   if (/^#!.*\b(?:ba)?sh\b/.test(t)) return 'bash'
-  if (/^\s*(?:Get|Set|New|Remove|Invoke|Write|Start|Stop|Test)-[A-Z]\w+/m.test(t) || /^\s*\$(?:env:)?\w+\s*=\s/m.test(t)) return 'powershell'
-  if (/^\s*(?:select\s.+\sfrom\s|insert into |update \w+ set |create (?:table|index|view) |delete from |alter table )/im.test(t)) return 'sql'
-  if (/^\s*(?:interface \w+ ?\{|type \w+ ?= |import type )/m.test(t) || /\b(?:const|let) \w+: ?\w+/.test(t)) return 'typescript'
-  if (/^\s*(?:(?:export |async )*function\b.*\(|(?:const|let|var) [\w{[].*=|import .+ from ['"]|export default )/m.test(t) || /=>\s*[{(]/.test(t)) return 'javascript'
+  if (/^[ \t]*(?:Get|Set|New|Remove|Invoke|Write|Start|Stop|Test)-[A-Z]\w+/m.test(t) || /^[ \t]*\$(?:env:)?\w+\s*=\s/m.test(t)) return 'powershell'
+  if (/^[ \t]*(?:select\s.+\sfrom\s|insert into |update \w+ set |create (?:table|index|view) |delete from |alter table )/im.test(t)) return 'sql'
+  if (/^[ \t]*(?:interface \w+ ?\{|type \w+ ?= |import type )/m.test(t) || /\b(?:const|let) \w+: ?\w+/.test(t)) return 'typescript'
+  if (/^[ \t]*(?:(?:export |async )*function\b.*\(|(?:const|let|var) [\w{[].*=|import .+ from ['"]|export default )/m.test(t) || /=>\s*[{(]/.test(t)) return 'javascript'
   if (/^[ \t]*[.#@]?[\w-][\w .#:,>-]{0,120}\{\s{0,40}[\w-]{1,40}[ \t]{0,8}:[^{};]{0,200}[;}]/m.test(t)) return 'css'
   if (/^\s*(?:sudo|npm|npx|git|docker|cd|curl|pip|apt(?:-get)?|ssh|yarn|pnpm|systemctl|chmod|mkdir) \S/.test(t) && t.trim().split('\n').length <= 30) return 'bash'
   return ''

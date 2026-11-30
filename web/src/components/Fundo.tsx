@@ -15,5 +15,5 @@ export function Fundo() {
   }, [])
   return <NeonGlyphs className="fundo" aria-hidden="true" colors={CORES} characters={CARACTERES} fontFamily='ui-monospace, Consolas, monospace'
     cellSize={toque ? 26 : 30} depth={toque ? 6 : 10} tilt={25} perspective={72} sway={0.75} density={0.08} trails={0.5} glow={0.75} fade={0.45} aberration={0.25} flicker={0.35}
-    speed={energia ? 1.6 : 0.15} scramble={energia ? 2.5 : 0.5} brightness={energia ? 1.5 : 1} opacity={0.5} dpr={1} />
+    speed={energia ? 1.1 : 0.15} scramble={energia ? 2 : 0.5} brightness={energia ? 1.1 : 1} opacity={0.45} dpr={1} />
 }

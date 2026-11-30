@@ -13,7 +13,7 @@ import { canLeave, guardLeave } from '@/utils/leave'
 import { energia, onda } from '@/utils/magia'
 import './App.css'
 
-type Go = (c: string, clips?: Clip[]) => void
+type Go = (c: string, clips?: Clip[]) => boolean
 const pathCode = () => location.pathname.slice(1).split('/')[0] // '' = início, '1' = sala privada, 6 números = entrada
 const message = (e: unknown) => e instanceof ApiError ? e.message : 'Sem conexão. Tente novamente.'
 
@@ -37,6 +37,12 @@ function Login({ onLogin, go }: { onLogin: () => void; go: Go }) {
     {remaining > 0 && <p role="status">Tente de novo em {Math.ceil(remaining / 60)} min.</p>}
     <Button type="submit" size="xl" isLoading={busy} isDisabled={!pin || remaining > 0}>Entrar</Button>
   </form></div></Shell>
+}
+
+// O último código testado nesta aba: copiado na área de transferência, não é testado de novo a cada volta ao início.
+const tested = {
+  get: () => { try { return sessionStorage.getItem('passagem-testado') } catch { return null } },
+  set: (c: string) => { try { sessionStorage.setItem('passagem-testado', c) } catch { /* Sem armazenamento, só testa de novo. */ } },
 }
 
 function Landing({ go, joinPin, given }: { go: Go; joinPin: string; given: Clip[] }) {
@@ -68,11 +74,16 @@ function Landing({ go, joinPin, given }: { go: Go; joinPin: string; given: Clip[
   const join = useCallback((code: string, clip?: Clip) => run(async () => {
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
     const pause = (ms: number) => new Promise(r => setTimeout(r, calm ? 0 : ms))
-    setCodeState('testando')
+    setCodeState('testando'); tested.set(code)
+    const before = heldRef.current.length
     try {
       const room = (await api('/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })).code
       setCodeState('certo'); onda(field.current?.closest('.code-box')); await pause(900)
-      go(room); setCodeState('')
+      // O que entrou durante a conferência vai junto. O que já estava guardado antes, não: pode não ser para esta sala.
+      const added = heldRef.current.slice(before)
+      setHeld(heldRef.current.slice(0, before))
+      if (!go(room, added)) { setHeld([...heldRef.current, ...added]); setPin('') }
+      setCodeState('')
     } catch (e) {
       setCodeState('errado'); await pause(750); setCodeState(''); setPin(''); refocus.current = matchMedia('(hover: hover)').matches; if (clip) setHeld([...heldRef.current, clip]); throw e
     }
@@ -105,7 +116,9 @@ function Landing({ go, joinPin, given }: { go: Go; joinPin: string; given: Clip[
         const c = clip && !clip.files.length ? roomCode(clip.text, location.host) : ''
         if (!on || !clip || !c || typed.current || working.current) return
         markSeen(clip)
-        if (!/^\d{6}$/.test(c)) return go(c)
+        if (tested.get() === c) return
+        tested.set(c)
+        if (!/^\d{6}$/.test(c)) return void go(c)
         setPin(c); await join(c); if (on) setError('')
       })
     }
@@ -144,7 +157,7 @@ export default function App() {
   const [view, setView] = useState<{ code: string; clips: Clip[] }>(() => ({ code: pathCode(), clips: [] }))
   const [admin, setAdmin] = useState<boolean | null>(null)
   const [install, setInstall] = useState(safariNeedsInstallation)
-  const go = useCallback<Go>((code, clips) => { if (!canLeave()) return; history[/^\d{6}$/.test(pathCode()) ? 'replaceState' : 'pushState'](null, '', '/' + code); scrollTo(0, 0); setView({ code, clips: clips || [] }) }, [])
+  const go = useCallback<Go>((code, clips) => { if (!canLeave()) return false; history[/^\d{6}$/.test(pathCode()) ? 'replaceState' : 'pushState'](null, '', '/' + code); scrollTo(0, 0); setView({ code, clips: clips || [] }); return true }, [])
   const shown = useRef(view.code); shown.current = view.code
   const locked = useCallback(() => setAdmin(false), [])
   useEffect(() => {
