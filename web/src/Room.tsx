@@ -9,6 +9,7 @@ import { Confetti, type ConfettiRef } from '@/components/acervo/confetti'
 import { Composer } from '@/components/Composer'
 import { Numero } from '@/components/kit/numero'
 import { fmtSize, ItemCard, itemKind, itemTitle, type Item } from '@/components/ItemCard'
+import { Protege } from '@/components/Previa'
 import { Portal } from '@/components/Portal'
 import { Qr } from '@/components/Qr'
 import { StreamCard, StreamConfig } from '@/components/StreamCard'
@@ -133,6 +134,8 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
   }
   const sendRef = useRef(send); sendRef.current = send
   const ready = !!room
+  const { note } = live
+  useEffect(() => { if (room) note(room.streams) }, [room, note])
   // O que chega antes de a sala abrir espera a vez.
   const waitingClips = useRef<Clip[]>([...initial])
   const take = useRef((_: Clip) => {})
@@ -167,7 +170,7 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
   useEffect(() => { if (!uploading) { setSlow(false); return } const t = setTimeout(() => setSlow(true), 500); return () => clearTimeout(t) }, [uploading])
   const progress = slow && uploading ? up.progress : null
   const unsaved = useRef<() => boolean>(() => false)
-  unsaved.current = () => live.ids.length > 0 || live.opening > 0 || big.length > 0 || draft || unsent.length > 0 || invite.some(i => i !== leavingWith.current) || waitingClips.current.length > 0 || busy === 'text' || up.uploads.some(u => u.status !== 'complete')
+  unsaved.current = () => live.ids.length > 0 || live.opening > 0 || live.failed.length > 0 || big.length > 0 || draft || unsent.length > 0 || invite.some(i => i !== leavingWith.current) || waitingClips.current.length > 0 || busy === 'text' || up.uploads.some(u => u.status !== 'complete')
   useEffect(() => { guardLeave(() => unsaved.current()); return () => guardLeave(null) }, [])
 
   const flash = async (id: string, value: string) => { try { await copy(value); setCopied(id); setTimeout(() => setCopied(''), 1500) } catch { setError('Não foi possível copiar. Selecione e copie à mão.') } }
@@ -219,6 +222,7 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
       <section className="feed" aria-label="Itens da sala">
         {closed && <div className="offer" role="alert"><p><b>{closed === 'room' ? 'Esta sala fechou' : 'Sua sessão terminou'}</b></p><p className="offer-text">{unsent.length || draft ? 'O que você ainda não enviou continua nesta tela. Copie antes de sair.' : closed === 'room' ? 'O último item saiu ou alguém a encerrou.' : 'Entre de novo para continuar.'}</p><div className="row"><Button size="md" onClick={() => { if (closed === 'room') go(''); else if (canLeave()) onLogout() }}>{closed === 'room' ? 'Voltar ao início' : 'Entrar de novo'}</Button></div></div>}
         {invite.map((v, i) => <div className="offer" role="status" key={i}><p><b>Isso parece o código de uma sala</b></p><p className="offer-text">{v.clip.text.slice(0, 160)}</p><div className="row wrap"><Button size="md" onClick={() => enter(v)}>Entrar na sala</Button><Button size="md" color="secondary" onClick={() => { setInvite(l => l.filter(x => x !== v)); void send(v.clip) }}>Passar como texto</Button><Button size="md" color="tertiary" onClick={() => setInvite(l => l.filter(x => x !== v))}>Dispensar</Button></div></div>)}
+        {live.failed.map((f, i) => <div className="offer" key={'f' + i} role="alert"><p><b>O streaming não abriu</b></p><p className="offer-text">{f.file.name}: {f.why}</p><div className="row">{!closed && <Button size="md" onClick={() => live.retry(f.file, true)}>Tentar de novo</Button>}<Button size="md" color="tertiary" onClick={() => live.retry(f.file, false)}>Descartar</Button></div></div>)}
         {unsentCards}
         {error && <p role="alert" className="error">{error}</p>}
         {offer && <div className="offer"><BorderBeam size={90} duration={4} colorFrom="#bda4ff" colorTo="#7f56d9" /><div className="offer-body"><p><b>Você tem algo copiado</b></p><p className="offer-text">{offer.files.length ? offer.files.map(f => f.name).join(', ') : offer.text.slice(0, 160)}</p></div><div className="row"><Button size="md" onClick={() => { const c = offer; setOffer(null); markSeen(c); take.current(c) }}>Passar</Button><Button size="md" color="tertiary" onClick={() => { markSeen(offer); setOffer(null) }}>Agora não</Button></div></div>}
@@ -227,7 +231,7 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
         <ul className="items"><AnimatePresence initial={false}>
           {[...up.uploads].reverse().map(u => <AnimatedListItem key={u.id} born><li><UploadCard up={up} item={u} onStream={f => void live.open([f])} /></li></AnimatedListItem>)}
           {room.streams.map(s => <AnimatedListItem key={'s' + s.id} born={came.current.has(s.id)}><li><StreamCard code={code} stream={s} mine={live.ids.includes(s.id)} born={came.current.has(s.id)} onConfig={() => setConfig(s.id)} onStop={() => { live.stop(s.id); void load() }} /></li></AnimatedListItem>)}
-          {items.map(it => { const slot = slots.current.get(it.id); return <AnimatedListItem key={slot || it.id} born={!!slot || came.current.has(it.id)}><li><ItemCard code={code} item={it} ttlMs={room.itemTtlHours * 3600e3} skew={skew} copied={copied === it.id} born={!slot && came.current.has(it.id)} onOpen={() => setViewing(it)} onCopy={t => void flash(it.id, t)} onDelete={() => setConfirm({ kind: 'item', item: it })} /></li></AnimatedListItem> })}
+          {items.map(it => { const slot = slots.current.get(it.id); return <AnimatedListItem key={slot || it.id} born={!!slot || came.current.has(it.id)}><li><Protege falha={<article className="item item-falha"><p className="hint">Este item não pôde ser desenhado.</p><Button size="md" color="secondary" onClick={() => setConfirm({ kind: 'item', item: it })}>Apagar</Button></article>}><ItemCard code={code} item={it} ttlMs={room.itemTtlHours * 3600e3} skew={skew} copied={copied === it.id} born={!slot && came.current.has(it.id)} onOpen={() => setViewing(it)} onCopy={t => void flash(it.id, t)} onDelete={() => setConfirm({ kind: 'item', item: it })} /></Protege></li></AnimatedListItem> })}
         </AnimatePresence></ul>
         {live.ids.length > 0 && <p className="hint">Deixe esta página aberta: o streaming sai deste aparelho.</p>}
         {up.uploads.some(u => u.status === 'paused' || u.status === 'failed') && <p className="hint">Retomar continua de onde parou. Se recarregar a página, escolha o mesmo arquivo.</p>}
@@ -245,7 +249,7 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
     </Dialog></Modal></ModalOverlay>
     <ModalOverlay isOpen={!!confirm} onOpenChange={o => { if (!o && busy !== 'confirm') setConfirm(null) }} isDismissable className="overlay"><Modal className="dialog"><Dialog aria-labelledby="confirm-title" className="sheet-body">
       <h2 id="confirm-title">{confirm?.kind === 'room' ? 'Encerrar esta sala?' : 'Apagar este item?'}</h2>
-      <p>{confirm?.kind === 'room' ? 'Os arquivos dela serão apagados e o código deixa de funcionar.' : `${confirm?.kind === 'item' ? itemTitle(confirm.item, itemKind(confirm.item)) : ''} será apagado para todos.${!room.isPrivate && room.items.length === 1 ? ' É o último item, então a sala também fecha.' : ''}`}</p>
+      <p>{confirm?.kind === 'room' ? 'Os arquivos dela serão apagados e o código deixa de funcionar.' : `${confirm?.kind === 'item' ? itemTitle(confirm.item, itemKind(confirm.item)) : ''} será apagado para todos.${!room.isPrivate && room.items.length === 1 && !room.streams.length && !up.uploads.length ? ' É o último item, então a sala também fecha.' : ''}`}</p>
       <div className="row end"><Button size="lg" color="secondary" onClick={() => setConfirm(null)}>Cancelar</Button><Button size="lg" color="primary-destructive" isLoading={busy === 'confirm'} onClick={() => void doConfirm()}>{confirm?.kind === 'room' ? 'Encerrar sala' : 'Apagar'}</Button></div>
     </Dialog></Modal></ModalOverlay>
   </Shell></MotionConfig>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Dialog, Modal, ModalOverlay } from 'react-aria-components'
 import { Send01 } from '@untitledui/icons'
 import { Button } from '@/components/base/buttons/button'
+import { cerca } from '@/utils/kind'
 import { Markdown } from '@/components/Markdown'
 
 const LANGUAGES = ['bash', 'powershell', 'javascript', 'typescript', 'python', 'json', 'sql', 'yaml', 'css', 'plaintext']
@@ -18,7 +19,7 @@ export function Composer({ isOpen, onClose, onSend, onDraft }: { isOpen: boolean
   const area = useRef<HTMLTextAreaElement>(null)
   const formatted = () => {
     if (mode === 'markdown') return text
-    const fence = '`'.repeat(Math.max(3, ...(text.match(/`+/g) || []).map(s => s.length + 1)))
+    const fence = cerca(text)
     return `${fence}${language}\n${text.replace(/\n$/, '')}\n${fence}`
   }
   const send = async () => {

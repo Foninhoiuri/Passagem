@@ -124,11 +124,12 @@ export function useUploads(code: string, maxFileMb: number, onComplete: (id: str
   }
 
   // Concluído: dá tempo de a miniatura terminar de se abrir e cede o lugar ao item de verdade.
+  const prontos = uploads.filter(u => u.status === 'complete').map(u => u.id).join()
   useEffect(() => {
-    if (!uploads.some(u => u.status === 'complete')) return
-    const t = setTimeout(() => setUploads(old => old.filter(u => { if (u.status !== 'complete') return true; for (const url of [u.preview, u.media]) if (url) { URL.revokeObjectURL(url); urls.current.delete(url) } return false })), 1700)
+    if (!prontos) return
+    const t = setTimeout(() => setUploads(old => old.filter(u => { if (!prontos.includes(u.id)) return true; for (const url of [u.preview, u.media]) if (url) { URL.revokeObjectURL(url); urls.current.delete(url) } return false })), 1700)
     return () => clearTimeout(t)
-  }, [uploads])
+  }, [prontos])
   const active = uploads.filter(u => u.status === 'uploading' || u.status === 'queued')
   const total = active.reduce((n, u) => n + u.file.size, 0)
   const progress = active.length ? active.reduce((n, u) => n + u.progress * (total ? u.file.size / total : 1 / active.length), 0) : null

@@ -4,8 +4,8 @@ import { fileKind } from '@/utils/kind'
 import { miniatura } from '@/utils/previa'
 
 /** O que a sala sabe de um streaming. */
-export type Stream = { id: string; name: string; size: number; thumb: string; at: number; delivered: number; limit: number; ending: boolean; online: boolean; pulls: { progress: number }[] }
-type Mine = { id: string; key: string; file: File; thumb: string; alive: boolean; known: string[]; limit: number }
+export type Stream = { id: string; name: string; size: number; thumb: boolean; at: number; delivered: number; limit: number; ending: boolean; online: boolean; pulls: { progress: number }[] }
+type Mine = { id: string; key: string; file: File; thumb: string; alive: boolean; known: string[]; limit: number; delivered: number }
 const MIN = 256 * 1024, MAX = 8 * 1048576
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
 
@@ -14,6 +14,7 @@ export function useStreams(code: string, onError: (m: string) => void, onDeliver
   const list = useRef(new Map<string, Mine>())
   const [ids, setIds] = useState<string[]>([])
   const [opening, setOpening] = useState(0)
+  const [failed, setFailed] = useState<{ file: File; why: string }[]>([])
   const cb = useRef({ onError, onDelivered, onEnd }); cb.current = { onError, onDelivered, onEnd }
   const lock = useRef<{ release: () => Promise<void> } | null>(null)
   const sync = useCallback(() => {
@@ -41,7 +42,10 @@ export function useStreams(code: string, onError: (m: string) => void, onDeliver
         // Pedaços de uns 2 segundos: rede lenta não estoura o tempo do servidor, rede rápida não vive esperando resposta.
         step = Math.round(Math.min(MAX, Math.max(MIN, Math.min(step * 2, step * 2000 / Math.max(50, performance.now() - t)))))
       } catch (e) {
-        if (!m.alive || (e instanceof ApiError && [403, 404, 410].includes(e.status)) || ++fails > 12) return
+        if (!m.alive || (e instanceof ApiError && [403, 404, 410].includes(e.status))) return
+        // Servidor pediu calma: espera o tempo dele, sem gastar as tentativas.
+        if (e instanceof ApiError && e.status === 429) { await wait(Math.min(15, Math.max(2, e.retryAfter)) * 1000); continue }
+        if (++fails > 12) { cb.current.onError(`A conexão falhou ao passar ${m.file.name}. Quem baixava pode retomar o download.`); return }
         await wait(Math.min(4000, 300 * fails)); step = Math.max(MIN, Math.round(step / 2))
         // Queda no meio de um pedaço: pergunta até onde chegou e continua dali.
         try { offset = (await api(url, { headers: key })).offset } catch (x) { if (x instanceof ApiError && [403, 404, 410].includes(x.status)) return }
@@ -52,7 +56,8 @@ export function useStreams(code: string, onError: (m: string) => void, onDeliver
   const watch = useCallback(async (m: Mine) => {
     while (m.alive) {
       try {
-        const r: { pulls: { id: string; offset: number; end: number }[] } = await api(`/api/${code}/streams/${m.id}/next?known=${m.known.slice(-30).join(',')}`, { headers: { 'x-stream-key': m.key } })
+        const r: { delivered: number; pulls: { id: string; offset: number; end: number }[] } = await api(`/api/${code}/streams/${m.id}/next?known=${m.known.slice(-30).join(',')}`, { headers: { 'x-stream-key': m.key } })
+        m.delivered = r.delivered
         for (const p of r.pulls) { m.known.push(p.id); void serve(m, p) }
       } catch (e) {
         if (!m.alive) return
@@ -60,9 +65,12 @@ export function useStreams(code: string, onError: (m: string) => void, onDeliver
         if (e instanceof ApiError && e.status === 410) { drop(m, false); cb.current.onEnd(m.file.name); return }
         if (e instanceof ApiError && e.status === 404) {
           // O servidor esqueceu (reinício ou aba suspensa): oferece de novo, sem a pessoa perceber.
+          // O limite que falta vai no mesmo pedido: nunca existe um instante sem ele.
+          const left = m.limit ? m.limit - m.delivered : 0
           list.current.delete(m.id)
-          try { const n = await api(`/api/${code}/streams`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: m.file.name, size: m.file.size, thumb: m.thumb }) }); m.id = n.id; m.key = n.key; m.known = []; if (m.limit) await api(`/api/${code}/streams/${m.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'x-stream-key': m.key }, body: JSON.stringify({ limit: m.limit }) }); list.current.set(m.id, m); sync(); continue }
-          catch (x) { if (x instanceof ApiError && [401, 404, 409].includes(x.status)) { m.alive = false; sync(); return } list.current.set(m.id, m) }
+          if (m.limit && left <= 0) { m.alive = false; sync(); cb.current.onEnd(m.file.name); return }
+          try { const n = await api(`/api/${code}/streams`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: m.file.name, size: m.file.size, thumb: m.thumb, limit: left }) }); m.id = n.id; m.key = n.key; m.known = []; m.limit = left; m.delivered = 0; list.current.set(m.id, m); sync(); continue }
+          catch (x) { if (x instanceof ApiError && [401, 404, 409].includes(x.status)) { m.alive = false; sync(); setFailed(l => [...l, { file: m.file, why: x.message }]); return } list.current.set(m.id, m) }
         }
         await wait(2500)
       }
@@ -76,9 +84,9 @@ export function useStreams(code: string, onError: (m: string) => void, onDeliver
         if (!file.size) throw new Error(`${file.name} está vazio.`)
         const thumb = await miniatura(file, fileKind(file.name, 0))
         const { id, key } = await api(`/api/${code}/streams`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: file.name, size: file.size, thumb }) })
-        const m: Mine = { id, key, file, thumb, alive: true, known: [], limit: 0 }
+        const m: Mine = { id, key, file, thumb, alive: true, known: [], limit: 0, delivered: 0 }
         list.current.set(id, m); sync(); void watch(m)
-      } catch (e) { cb.current.onError(e instanceof Error ? e.message : 'Não foi possível abrir o streaming.') } finally { setOpening(n => n - 1) }
+      } catch (e) { const why = e instanceof Error ? e.message : 'Sem conexão. Tente novamente.'; setFailed(l => [...l, { file, why }]) } finally { setOpening(n => n - 1) }
     }
   }, [code, sync, watch])
 
@@ -95,5 +103,8 @@ export function useStreams(code: string, onError: (m: string) => void, onDeliver
     await api(`/api/${code}/streams/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'x-stream-key': m.key }, body: JSON.stringify({ limit }) })
     m.limit = limit
   }, [code])
-  return { setLimit, ids, opening, open, stop: (id: string) => { const m = list.current.get(id); if (m) drop(m, true) }, fileOf: (id: string) => list.current.get(id)?.file }
+  const retry = useCallback((file: File, again: boolean) => { setFailed(l => l.filter(f => f.file !== file)); if (again) void open([file]) }, [open])
+  /** O que a sala já sabe: a contagem de entregues vem do servidor. */
+  const note = useCallback((l: Stream[]) => { for (const s of l) { const m = list.current.get(s.id); if (m) { m.delivered = Math.max(m.delivered, s.delivered); m.limit = s.limit } } }, [])
+  return { note, failed, retry, setLimit, ids, opening, open, stop: (id: string) => { const m = list.current.get(id); if (m) drop(m, true) }, fileOf: (id: string) => list.current.get(id)?.file }
 }

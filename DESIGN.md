@@ -15,3 +15,4 @@ Escrito a partir do que está construído. Significado e estados do símbolo: `m
 - **Streaming:** o arquivo fica no aparelho de quem oferece; cartão na mesma moldura, com ondas, selo e o anel mostrando quanto passou. O que não cabe no servidor (limite calculado na hora) pergunta antes.
 - **Prévias:** imagem, PDF, vídeo, áudio, texto, código, Markdown, CSV, XLSX, DOCX, PPTX, RTF, ZIP e link. Lidas no navegador, com teto, sempre como texto. pdfjs-dist (Apache-2.0) só quando o servidor não desenha.
 - **Exclusão:** o cartão se desfaz em glifos que o portal puxa de volta (`desintegrar`).
+- **Limite do streaming:** conta cópias pelos bytes que saíram (cada trecho, quantas vezes), não por clique. Na folga de 90 s depois de pronto, o mesmo link pode buscar de novo uma vez sem contar: é o preço de tolerar queda. Quem já estava baixando termina, mesmo que o limite seja reduzido no meio.

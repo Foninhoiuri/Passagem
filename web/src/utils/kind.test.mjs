@@ -1,7 +1,7 @@
 // node web/src/utils/kind.test.mjs (Node 24 lê o .ts direto)
 import assert from 'node:assert/strict'
 import { roomCode } from './room-code.ts'
-import { fileKind, linkOf, pieces, textKind } from './kind.ts'
+import { cerca, fileKind, linkOf, pieces, textKind } from './kind.ts'
 const t = s => textKind(s).label, f = (n, s = 10) => { const k = fileKind(n, s); return k.media + ':' + k.label }
 for (const [s, want] of [
   ['lista de compras\npão, leite', 'TXT'], ['Oi, tudo bem? Vamos às 10h.', 'TXT'], ['# Título\n\ntexto', 'MD'], ['com **negrito**', 'MD'], ['- a\n- b', 'MD'],
@@ -17,6 +17,7 @@ for (const [n, want, s] of [['a.py', 'code:PY'], ['a.TXT', 'text:TXT'], ['a.md',
 for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'https://', 'http://a b', 'ftp://x.com', 'file:///c:/x']) assert.equal(linkOf(bad), '', bad)
 assert.equal(textKind('www.exemplo.com/a').media, 'link'); assert.equal(textKind('www.exemplo.com/a').body, 'https://www.exemplo.com/a')
 assert.deepEqual(pieces('veja https://a.com/x, ok').map(p => p.href || p.text), ['veja ', 'https://a.com/x', ', ok'])
+assert.equal(cerca('a'), '```'); assert.equal(cerca('x ````` y').length, 6); assert.ok(cerca('` a'.repeat(1e5)).length === 3)
 const H = 'sync.iia.api.br', long = 'A'.repeat(32)
 for (const [v, want] of [['684805', '684805'], [' 684 805\n', '684805'], ['684 805\nDigite em sync.iia.api.br', '684805'], ['684\u00a0805', '684805'], ['Código: 684-805', '684805'], [H + '/684805', '684805'], [`https://${H}/${long}`, long], [`Entra aqui: https://${H}/684805 !`, '684805'], ['6848051', ''], ['https://outro.com/684805', ''], ['ligue 684 805 hoje', ''], [`https://${H}/instalar.html`, '']]) assert.equal(roomCode(v, H), want, v)
 console.log('kind: ok')

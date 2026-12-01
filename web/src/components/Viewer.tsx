@@ -4,8 +4,9 @@ import { Dialog, Modal, ModalOverlay } from 'react-aria-components'
 import { Button } from '@/components/base/buttons/button'
 import { fmtSize, isText, itemKind, itemTitle, readText, type Item } from '@/components/ItemCard'
 import { Markdown } from '@/components/Markdown'
-import { Arquivos, Tabela, TextoComLinks } from '@/components/Previa'
+import { Arquivos, Protege, Tabela, TextoComLinks } from '@/components/Previa'
 import { api } from '@/utils/api'
+import { cerca } from '@/utils/kind'
 import { conteudo, fonteSala, pdf as desenhaPdf, type Conteudo } from '@/utils/previa'
 
 const MAX_TEXT = 256 * 1024
@@ -46,7 +47,7 @@ function Body({ code, item }: { code: string; item: Item }) {
     <div className="viewer-pages"><Button size="md" color="secondary" isDisabled={page === 1} onClick={() => setPage(n => n - 1)}>Anterior</Button><span aria-live="polite">{page} de {pages.pages}</span><Button size="md" color="secondary" isDisabled={page >= pages.maxPreviewPage} onClick={() => setPage(n => n + 1)}>Próxima</Button></div>
   </>
   if (text === null) return <p role="status" className="viewer-note">Abrindo…</p>
-  const fence = '`'.repeat(Math.max(3, ...(text.match(/`+/g) || []).map(s => s.length + 1)))
+  const fence = cerca(text)
   return <div className="viewer-text" data-media={kind.media}>
     {kind.media === 'text' ? <TextoComLinks text={text} /> : <Markdown text={kind.media === 'code' ? `${fence}${kind.lang}\n${text}\n${fence}` : text} />}
     {(item.kind === 'file' ? item.size || 0 : (kind.body || '').length) > MAX_TEXT && <p className="hint">Prévia só do começo. {item.kind === 'file' ? 'Baixe' : 'Copie'} para ter o conteúdo inteiro.</p>}
@@ -59,7 +60,7 @@ export function Viewer({ code, item, copied, onCopy, onClose }: { code: string; 
   return <ModalOverlay isOpen={!!item} onOpenChange={o => { if (!o) onClose() }} isDismissable className="overlay viewer-overlay"><Modal className="viewer"><Dialog aria-labelledby="viewer-title" className="viewer-dialog">
     {item && kind && <>
       <header><span className="thumb-kind">{kind.label}</span><div><h2 id="viewer-title">{itemTitle(item, kind)}</h2><p className="hint">{fmtSize(item.kind === 'file' ? item.size : new Blob([item.text || '']).size)}</p></div><button type="button" className="round" onClick={onClose} aria-label="Fechar prévia"><XClose /></button></header>
-      <div className="viewer-body"><Body key={item.id} code={code} item={item} /></div>
+      <div className="viewer-body"><Protege key={item.id} falha={<p role="alert" className="error viewer-note">Esta prévia não pôde ser desenhada. O original continua disponível.</p>}><Body code={code} item={item} /></Protege></div>
       <footer>{item.kind === 'file' ? <Button size="lg" iconLeading={Download01} href={`/api/${code}/file/${item.id}`}>Baixar</Button> : <Button size="lg" iconLeading={copied ? Check : Copy01} onClick={() => onCopy(kind.body || '')}>{copied ? 'Copiado' : 'Copiar'}</Button>}</footer>
     </>}
   </Dialog></Modal></ModalOverlay>

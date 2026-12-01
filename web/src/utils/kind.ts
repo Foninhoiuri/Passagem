@@ -67,3 +67,9 @@ export function pieces(text: string): { text: string; href?: string }[] {
   if (at < text.length) out.push({ text: text.slice(at) })
   return out
 }
+/** Cerca maior que qualquer sequência de crases do texto. Percorre, em vez de espalhar: o texto pode ter 256 mil. */
+export function cerca(text: string): string {
+  let max = 2, run = 0
+  for (let i = 0; i < text.length; i++) { if (text.charCodeAt(i) === 96) { if (++run > max) max = run } else run = 0 }
+  return '`'.repeat(Math.min(max + 1, 1000))
+}

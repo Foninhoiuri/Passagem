@@ -7,6 +7,7 @@ import { Numero } from '@/components/kit/numero'
 import { useVoo } from '@/components/Materializar'
 import { fmtSize } from '@/components/ItemCard'
 import { fileKind } from '@/utils/kind'
+import { device as deviceIdValue } from '@/utils/api'
 import type { Stream } from '@/utils/streaming'
 
 /** O arquivo continua no aparelho de quem ofereceu. Clicou em baixar, ele passa direto, sem ficar no servidor. */
@@ -18,7 +19,7 @@ export function StreamCard({ code, stream, mine, born, onStop, onConfig }: { cod
   const state = !stream.online ? (mine ? 'Reconectando' : 'O outro aparelho saiu do ar') : live ? (pulls.length > 1 ? `Passando para ${pulls.length} aparelhos` : 'Passando agora') : stream.ending ? 'Concluído, fechando' : stream.limit ? `Passou ${stream.delivered} de ${stream.limit}` : stream.delivered ? (stream.delivered === 1 ? 'Já passou 1 vez' : `Já passou ${stream.delivered} vezes`) : mine ? 'Esperando alguém baixar' : 'Pronto para baixar'
   return <article ref={card} className="item item-stream" data-live={live || undefined} data-off={!stream.online || undefined}>
     <span className="item-open thumb" data-media={kind.media}>
-      {stream.thumb ? <img src={stream.thumb} alt="" /> : <File06 className="thumb-file" />}
+      {stream.thumb ? <img src={`/api/${code}/streams/${stream.id}/thumb`} alt="" /> : <File06 className="thumb-file" />}
       <span className="stream-ondas" aria-hidden="true"><i /><i /><i /></span>
       <span className="thumb-kind">{kind.label}</span><span className="thumb-kind stream-selo"><Signal01 aria-hidden="true" />STREAMING</span>
     </span>
@@ -29,7 +30,7 @@ export function StreamCard({ code, stream, mine, born, onStop, onConfig }: { cod
     </span>
     <div className="row item-actions">
       {mine ? <><Button size="md" color="secondary" iconLeading={StopCircle} onClick={onStop} aria-label={`Encerrar streaming de ${stream.name}`}>Encerrar</Button><Button size="md" color="tertiary" iconLeading={Settings01} onClick={onConfig} aria-label={`Configurar streaming de ${stream.name}`} /></>
-        : stream.online && !stream.ending ? <Button size="md" iconLeading={Download01} href={`/api/${code}/streams/${stream.id}/file`} download={stream.name} aria-label={`Baixar por streaming ${stream.name}`}>Baixar por streaming</Button>
+        : stream.online && !stream.ending ? <Button size="md" iconLeading={Download01} href={`/api/${code}/streams/${stream.id}/file?d=${deviceIdValue}`} download={stream.name} aria-label={`Baixar por streaming ${stream.name}`}>Baixar por streaming</Button>
         : <Button size="md" color="secondary" isDisabled>{stream.ending ? 'Concluído' : 'Fora do ar'}</Button>}
     </div>
   </article>

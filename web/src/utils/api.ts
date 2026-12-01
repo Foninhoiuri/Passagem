@@ -3,7 +3,7 @@ function deviceId() {
   const fresh = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('')
   try { const saved = localStorage.getItem('passagem-device') || fresh; localStorage.setItem('passagem-device', saved); return saved } catch { return fresh }
 }
-const device = deviceId()
+export const device = deviceId()
 let csrfToken = ''
 export function setCsrf(token = '') { csrfToken = token }
 export function requestHeaders(extra: Record<string, string> = {}) { return { 'x-passagem-client': '1', ...(csrfToken ? { 'x-csrf-token': csrfToken } : {}), ...extra } }
