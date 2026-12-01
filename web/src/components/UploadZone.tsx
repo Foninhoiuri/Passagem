@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Trash01 } from '@untitledui/icons'
+import { PauseCircle, PlayCircle, Signal01, XClose } from '@untitledui/icons'
+import { Button } from '@/components/base/buttons/button'
+import { Certo } from '@/components/Certo'
+import { Numero } from '@/components/kit/numero'
+import { Materializar, useVoo } from '@/components/Materializar'
+import { Miniatura } from '@/components/Previa'
+import { fileKind } from '@/utils/kind'
+import { fonteLocal } from '@/utils/previa'
+import { onda } from '@/utils/magia'
 import { api, requestHeaders } from '@/utils/api'
 
-type Upload = { id: string; file: File; preview?: string; thumbnail?: string; progress: number; status: 'queued' | 'uploading' | 'complete' | 'failed' | 'paused'; error?: string }
+export type Upload = { id: string; file: File; preview?: string; media?: string; progress: number; loaded?: number; rate?: number; itemId?: string; status: 'queued' | 'uploading' | 'complete' | 'failed' | 'paused'; error?: string }
 const size = (n: number) => n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`
 
-export function useUploads(code: string, maxFileMb: number, onComplete: (id: string) => void) {
+export function useUploads(code: string, maxFileMb: number, onComplete: (id: string, local: string) => void) {
   const [uploads, setUploads] = useState<Upload[]>([])
   const requests = useRef(new Map<string, XMLHttpRequest>())
   const transfers = useRef(new Map<string, { controller: AbortController; uploadId?: string; key?: string }>())
@@ -36,13 +44,15 @@ export function useUploads(code: string, maxFileMb: number, onComplete: (id: str
         catch (e) { if ((e as {status?: number}).status !== 404) throw e; remember(key) }
       }
       if (!state) state = await api(`/api/${code}/uploads`, { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: item.file.name || 'colado.png', size: item.file.size, type: item.file.type || 'application/octet-stream' }) })
-      if (state.complete) { remember(key); update(item.id, { status: 'complete', progress: 100, thumbnail: /\.(png|jpe?g|webp|gif|avif|heic|heif|tiff?)$/i.test(item.file.name) ? `/api/${code}/thumbnail/${state.item.id}` : undefined }); onComplete(String(state.item.id)); return }
+      if (state.complete) { remember(key); update(item.id, { status: 'complete', progress: 100, itemId: String(state.item.id) }); onComplete(String(state.item.id), item.id); return }
       const uploadId = String(state.id), chunkSize = Math.min(Number(state.chunkSize), 16 * 1048576)
       if (!Number.isSafeInteger(chunkSize) || chunkSize <= 0) throw new Error('Tamanho de parte inválido. Atualize a página.')
       transfer.uploadId = uploadId; savedTransfers.current.set(item.id, {uploadId,key}); remember(key, uploadId)
       let offset = Number(state.offset)
       if (!Number.isSafeInteger(offset) || offset < 0 || offset > item.file.size) throw new Error('Posição de envio inválida.')
       update(item.id, { progress: item.file.size ? Math.floor(offset * 100 / item.file.size) : 0 })
+      const mark = { at: performance.now(), loaded: offset }
+      let rate = 0
       while (offset < item.file.size) {
         if (signal.aborted) throw new DOMException('Pausado', 'AbortError')
         const from = offset, chunk = item.file.slice(from, Math.min(from + chunkSize, item.file.size))
@@ -50,7 +60,12 @@ export function useUploads(code: string, maxFileMb: number, onComplete: (id: str
           const x = new XMLHttpRequest(); requests.current.set(item.id, x)
           x.open('PATCH', `/api/${code}/uploads/${uploadId}`); x.timeout = 120000
           for (const [k,v] of Object.entries(requestHeaders({ 'Upload-Offset': String(from), 'Content-Type': 'application/octet-stream' }))) x.setRequestHeader(k,v)
-          x.upload.onprogress = e => update(item.id, { progress: Math.min(99, Math.floor((from + e.loaded) * 100 / item.file.size)) })
+          x.upload.onprogress = e => {
+            const now = performance.now(), loaded = from + e.loaded
+            // Velocidade média dos últimos segundos: um pico não vira promessa.
+            if (now - mark.at > 400) { const fresh = (loaded - mark.loaded) / ((now - mark.at) / 1000); rate = rate ? rate * 0.7 + fresh * 0.3 : fresh; mark.at = now; mark.loaded = loaded }
+            update(item.id, { progress: Math.min(99, loaded * 100 / item.file.size), loaded, rate })
+          }
           const abort = () => { x.abort(); reject(new DOMException('Pausado', 'AbortError')) }
           signal.addEventListener('abort', abort, { once: true })
           x.onloadend = () => { signal.removeEventListener('abort', abort); requests.current.delete(item.id) }
@@ -67,7 +82,7 @@ export function useUploads(code: string, maxFileMb: number, onComplete: (id: str
         offset = result.offset
       }
       const completed = await api(`/api/${code}/uploads/${uploadId}/complete`, { method: 'POST', signal })
-      remember(key); update(item.id, { status: 'complete', progress: 100, thumbnail: /\.(png|jpe?g|webp|gif|avif|heic|heif|tiff?)$/i.test(item.file.name) ? `/api/${code}/thumbnail/${completed.id}` : undefined }); onComplete(String(completed.id))
+      remember(key); update(item.id, { status: 'complete', progress: 100, itemId: String(completed.id) }); onComplete(String(completed.id), item.id)
     } catch (e) {
       if (!mounted.current) return
       update(item.id, { status: signal.aborted ? 'paused' : 'failed', error: signal.aborted ? undefined : e instanceof Error ? e.message : 'Não foi possível enviar. Tente retomar.' })
@@ -78,11 +93,12 @@ export function useUploads(code: string, maxFileMb: number, onComplete: (id: str
     const items = files.map(file => {
       // Only raster images get local previews: never execute HTML or SVG uploads.
       const preview = /\.(png|jpe?g|webp|gif|avif)$/i.test(file.name) && file.size <= 20 * 1048576 ? URL.createObjectURL(file) : undefined
+      const media = /\.(mp4|m4v|mov|webm)$/i.test(file.name) ? URL.createObjectURL(file) : undefined
+      if (media) urls.current.add(media)
       if (preview) urls.current.add(preview)
-      return { id: crypto.randomUUID(), file, preview, progress: 0, status: 'queued' as const }
+      return { id: crypto.randomUUID(), file, preview, media, progress: 0, status: 'queued' as const }
     })
-    for (const done of uploads.filter(u => u.status === 'complete' && u.preview)) { URL.revokeObjectURL(done.preview!); urls.current.delete(done.preview!) }
-    setUploads(old => [...old.filter(u => u.status !== 'complete'), ...items])
+    setUploads(old => [...old, ...items])
     for (const item of items) {
       if (item.file.size > maxFileMb * 1048576) update(item.id, { status: 'failed', error: `O limite é ${maxFileMb} MB por arquivo.` })
       else void upload(item)
@@ -103,14 +119,14 @@ export function useUploads(code: string, maxFileMb: number, onComplete: (id: str
     }
     if (transfer?.key || saved?.key) remember(transfer?.key || saved!.key)
     savedTransfers.current.delete(item.id)
-    if (item.preview) { URL.revokeObjectURL(item.preview); urls.current.delete(item.preview) }
+    for (const url of [item.preview, item.media]) if (url) { URL.revokeObjectURL(url); urls.current.delete(url) }
     setUploads(old => old.filter(u => u.id !== item.id))
   }
 
-  // Concluído já aparece entre os itens da sala: sai da fila sozinho.
+  // Concluído: dá tempo de a miniatura terminar de se abrir e cede o lugar ao item de verdade.
   useEffect(() => {
     if (!uploads.some(u => u.status === 'complete')) return
-    const t = setTimeout(() => setUploads(old => old.filter(u => u.status !== 'complete')), 1500)
+    const t = setTimeout(() => setUploads(old => old.filter(u => { if (u.status !== 'complete') return true; for (const url of [u.preview, u.media]) if (url) { URL.revokeObjectURL(url); urls.current.delete(url) } return false })), 1700)
     return () => clearTimeout(t)
   }, [uploads])
   const active = uploads.filter(u => u.status === 'uploading' || u.status === 'queued')
@@ -120,23 +136,34 @@ export function useUploads(code: string, maxFileMb: number, onComplete: (id: str
   return { uploads, select, upload, pause, remove, update, progress, maxFileMb }
 }
 
-export function UploadList({ up }: { up: ReturnType<typeof useUploads> }) {
-  if (!up.uploads.length) return null
-  return <>
-    <ul className="uploads" aria-label="Progresso dos envios" aria-live="polite">
-      {up.uploads.map(item => <li className="upload-item" key={item.id} data-status={item.status}>
-        {item.thumbnail || item.preview ? <img src={item.thumbnail || item.preview} alt={`Prévia de ${item.file.name}`} className="upload-thumbnail" onError={() => up.update(item.id, {thumbnail: undefined, preview: undefined})} /> : <span className="file-format">{item.file.name.split('.').pop()?.slice(0, 5).toUpperCase() || 'ARQ'}</span>}
-        <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-primary" title={item.file.name}>{item.file.name}</p>
-          <p className="text-xs text-tertiary">{size(item.file.size)} · {item.status === 'complete' ? 'Enviado' : item.status === 'failed' ? 'Envio interrompido' : item.status === 'paused' ? `Pausado em ${item.progress}%` : `${item.progress}%`}</p>
-          {item.status === 'uploading' && <progress className="upload-progress" value={item.progress} max={100} aria-label={`Enviando ${item.file.name}`} />}
-          {item.error && <p role="alert" className="mt-1 text-xs text-error-primary">{item.error}</p>}
-          {(item.status === 'failed' || item.status === 'paused') && item.file.size <= up.maxFileMb * 1048576 && <button type="button" className="mt-1 text-sm font-semibold text-brand-secondary" onClick={() => up.upload(item)}>Retomar envio</button>}
-        </div>
-        {item.status === 'uploading' && <button type="button" className="text-xs font-semibold text-brand-secondary" onClick={() => up.pause(item.id)} aria-label={`Pausar envio de ${item.file.name}`}>Pausar</button>}
-        {item.status === 'complete' && <Check className="size-5 shrink-0 text-brand-secondary" aria-label="Enviado" />}
-        <button type="button" className="icon-button" aria-label={`${item.status === 'uploading' ? 'Cancelar envio de' : 'Remover da lista'} ${item.file.name}`} onClick={() => up.remove(item)}><Trash01 className="size-4" /></button>
-      </li>)}
-    </ul>
-    {up.uploads.some(u => u.status !== 'complete') && <p className="hint">Se a conexão cair, retome sem começar do zero. Se recarregar a página, escolha o mesmo arquivo.</p>}
-  </>
+const left = (s: number) => s < 60 ? `${Math.max(1, Math.round(s))} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace('.', ',')} h`
+
+/** O item subindo, na mesma moldura do item pronto: nasce no portal e a miniatura se materializa com a porcentagem. */
+export function UploadCard({ up, item, onStream }: { up: ReturnType<typeof useUploads>; item: Upload; onStream: (f: File) => void }) {
+  const card = useRef<HTMLElement>(null)
+  const kind = fileKind(item.file.name || 'colado.png', item.file.size), done = item.status === 'complete', stuck = item.status === 'failed' || item.status === 'paused'
+  useVoo(card, true)
+  useEffect(() => { if (done) { const t = setTimeout(() => onda(card.current), 500); return () => clearTimeout(t) } }, [done])
+  const tooBig = item.file.size > up.maxFileMb * 1048576
+  const rest = item.rate && !done && !stuck ? (item.file.size - (item.loaded || 0)) / item.rate : 0
+  return <article ref={card} className="item item-envio" data-status={item.status} aria-label={`Enviando ${item.file.name}`}>
+    <span className="item-open thumb" data-media={kind.media}>
+      <Miniatura fonte={() => fonteLocal(item.file)} chave={item.id} kind={kind} img={kind.media === 'image' ? item.preview : undefined} media={item.media} />
+      <Materializar progress={done ? 101 : item.progress} frozen={stuck} />
+      {!done && !stuck && <span className="varredura" style={{ bottom: `${item.progress}%` }} />}
+      <span className="thumb-kind">{kind.label}</span>
+    </span>
+    <div className="item-info"><p className="item-title" title={item.file.name}>{item.file.name}</p>
+      {item.error ? <p role="alert" className="error">{item.error}</p> : <p className="hint">{done ? 'Passou' : item.status === 'paused' ? `Pausado em ${size(item.loaded || 0)}` : item.rate ? <>{size(item.rate)}/s{rest > 1 ? <>, falta {left(rest)}</> : null}</> : size(item.file.size)}</p>}</div>
+    <span className="timer anel" data-done={done || undefined} data-ending={item.status === 'failed' || undefined} role="progressbar" aria-valuenow={Math.floor(item.progress)} aria-valuemin={0} aria-valuemax={100} aria-label={`Envio de ${item.file.name}`}>
+      <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19.5" /><circle cx="22" cy="22" r="19.5" pathLength="1" strokeDasharray={`${item.progress / 100} 1`} /></svg>
+      {done ? <Certo className="anel-ok" /> : <b><Numero valor={`${Math.floor(item.progress)}%`} /></b>}
+    </span>
+    <div className="row item-actions">
+      {item.status === 'failed' && <Button size="md" iconLeading={Signal01} onClick={() => { void up.remove(item); onStream(item.file) }} aria-label={`Passar por streaming ${item.file.name}`}>Streaming</Button>}
+      {stuck && !tooBig ? <Button size="md" color="secondary" iconLeading={PlayCircle} onClick={() => void up.upload(item)} aria-label={`Retomar envio de ${item.file.name}`}>Retomar</Button>
+        : !stuck && <Button size="md" color="secondary" iconLeading={PauseCircle} isDisabled={item.status !== 'uploading'} onClick={() => up.pause(item.id)} aria-label={`Pausar envio de ${item.file.name}`}>{done ? 'Enviado' : 'Pausar'}</Button>}
+      <Button size="md" color="tertiary" iconLeading={XClose} isDisabled={done} onClick={() => void up.remove(item)} aria-label={`Cancelar envio de ${item.file.name}`} />
+    </div>
+  </article>
 }

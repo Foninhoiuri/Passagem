@@ -4,8 +4,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { audit, body, clientKey, error, guard, json, login, logout, isPublicIcon, isPublicPwaAsset, requireOwner, securityError, session } from './security.js'
-import { addText, alive, cancelUpload, cleanup, cleanupRoom, closeRoom, createRoom, finishUpload, items, limits, roomByPin, roomPin, rooms, sendFile, startUpload, touch, ttlMs, uploadState, validRoom, writeChunk } from './storage.js'
+import { addText, alive, cancelUpload, cleanup, cleanupRoom, closeRoom, createRoom, finishUpload, items, limits, roomByPin, roomPin, rooms, sendFile, spaceFor, startUpload, touch, ttlMs, uploadState, validRoom, writeChunk } from './storage.js'
 import {relay} from './relay.js'
+import {closeStream, feed, listStreams, nextPulls, openStream, pull, pullState, setLimit} from './streams.js'
 import {thumbnail} from './thumbnails.js'
 import {documentPreview} from './previews.js'
 import {sendPublicIcon} from './public-icons.js'
@@ -55,8 +56,18 @@ async function api(req,res,url){
  if(c==='1')requireOwner(req)
  cleanupRoom(c)
  if(!alive(c))throw error(404,'Sala não encontrada ou expirada.')
- if(parts.length===1&&req.method==='GET')return json(res,200,{items:items(c),ttlHours:c==='1'?null:ttlMs/3600e3,itemTtlHours:ttlMs/3600e3,now:Date.now(),...limits,isPrivate:c==='1',pin:roomPin(c),devices:devices(req,c),isAdmin:!!session(req),...(c==='1'?{sharedRooms:rooms()}:{})})
+ if(parts.length===1&&req.method==='GET')return json(res,200,{items:items(c),ttlHours:c==='1'?null:ttlMs/3600e3,itemTtlHours:ttlMs/3600e3,now:Date.now(),...limits,isPrivate:c==='1',pin:roomPin(c),devices:devices(req,c),streams:listStreams(c),maxNow:spaceFor(c),isAdmin:!!session(req),...(c==='1'?{sharedRooms:rooms()}:{})})
  if(parts.length===2&&kind==='text'&&req.method==='POST'){const {text}=await body(req,1024*1024,['text']);const item=addText(c,text);audit(req,'text-create',c);return json(res,201,item)}
+ if(kind==='streams'){
+  if(parts.length===2&&req.method==='POST'){const s=openStream(c,await body(req,70000,['name','size','thumb']));audit(req,'stream-open',c);return json(res,201,s)}
+  if(parts.length===3&&req.method==='PATCH'){const r=setLimit(req,c,id,await body(req,200,['limit']));audit(req,'stream-limit',c);return json(res,200,r)}
+  if(parts.length===3&&req.method==='DELETE'){closeStream(req,c,id);audit(req,'stream-close',c);return json(res,200,{ok:true})}
+  if(parts.length===4&&operation==='file'&&['GET','HEAD'].includes(req.method)){if(req.method==='GET')audit(req,'stream-download',c);return pull(req,res,c,id)}
+  if(parts.length===4&&operation==='next'&&req.method==='GET'){const r=await nextPulls(req,res,c,id,(url.searchParams.get('known')||'').split(','));if(!res.destroyed)json(res,200,r);return}
+  if(parts.length===5&&operation==='pulls'&&req.method==='PATCH')return json(res,200,await feed(req,c,id,parts[4]))
+  if(parts.length===5&&operation==='pulls'&&req.method==='GET')return json(res,200,pullState(req,c,id,parts[4]))
+  throw error(404,'Não encontrado.')
+ }
  if(parts.length===2&&kind==='uploads'&&req.method==='POST'){const data=await body(req,2048,['name','size','type']);const upload=startUpload(c,data);audit(req,'upload-start',c);return json(res,201,upload)}
  if(parts.length===3&&kind==='uploads'){
   if(req.method==='GET')return json(res,200,uploadState(c,id))
@@ -67,6 +78,7 @@ async function api(req,res,url){
  if(parts.length===3&&kind==='preview'&&req.method==='GET'){const preview=await documentPreview(c,id);audit(req,'document-preview',c);return json(res,200,preview)}
  if(parts.length===5&&kind==='preview'&&operation==='page'&&req.method==='GET'){if(!/^[1-9][0-9]{0,3}$/.test(parts[4]))throw error(400,'Página inválida.');const result=await thumbnail(c,id,Number(parts[4]));const image=Buffer.isBuffer(result)?result:fs.readFileSync(result);audit(req,'pdf-page-read',c);res.writeHead(200,{'Content-Type':'image/webp','Content-Length':image.length});return res.end(image)}
  if(parts.length===3&&kind==='thumbnail'&&req.method==='GET'){const file=await thumbnail(c,id);audit(req,'thumbnail-read',c);res.writeHead(200,{'Content-Type':'image/webp','Content-Length':fs.statSync(file).size});const stream=fs.createReadStream(file);stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());return stream.pipe(res)}
+ if(parts.length===3&&kind==='media'&&['GET','HEAD'].includes(req.method))return sendFile(req,res,c,id,true)
  if(parts.length===3&&kind==='file'&&['GET','HEAD'].includes(req.method)){audit(req,'file-download',c);return sendFile(req,res,c,id)}
  if(parts.length===3&&kind==='item'&&req.method==='DELETE'){remove(req,res,c,id);return}
  throw error(404,'Não encontrado.')
@@ -85,7 +97,7 @@ function staticFile(req,res,url){
   file=path.join(WEB,'index.html')
  }
  if(!fs.existsSync(file))throw error(503,'Interface indisponível.')
- const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.woff2':'font/woff2','.webmanifest':'application/manifest+json'}
+ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.woff2':'font/woff2','.webmanifest':'application/manifest+json'}
  res.setHeader('Content-Type',types[path.extname(file)]||'application/octet-stream')
  if(isPublicPwaAsset(decoded)){
   res.setHeader('Cache-Control',isPublicIcon(decoded)?'public, max-age=14400':'no-cache')

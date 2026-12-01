@@ -1,7 +1,7 @@
 services:
   passagem:
     # Imagem montada e testada no GitHub Actions: o servidor (4 GB) não compila o front. Versão nova: mude aqui e no package.json.
-    image: ghcr.io/foninhoiuri/passagem:0.3.1
+    image: ghcr.io/foninhoiuri/passagem:0.4.0
     restart: unless-stopped
     ports:
       - "127.0.0.1:${HOST_PORT:-8090}:3000"

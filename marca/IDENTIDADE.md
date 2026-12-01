@@ -20,8 +20,8 @@ Componente: web/src/components/Portal.tsx
 | --- | --- | --- |
 | sozinho | colchetes juntos, em lilás | 1 aparelho na sala |
 | ligado | os colchetes se abrem e o direito acende em faísca | 2 ou mais aparelhos |
-| enviando | a seta de ida preenche da esquerda para a direita; ao terminar corre uma volta pela esteira | porcentagem do envio; item entregue |
-| chegou | a seta de volta corre uma volta e fica acesa por 2 s | item novo de outro aparelho |
+| enviando | a seta de ida preenche da esquerda para a direita; ao terminar bate e um brilho a atravessa | porcentagem do envio; item entregue |
+| chegou | a seta de volta bate, o brilho a atravessa e ela fica acesa por 2 s | item novo de outro aparelho |
 | esperando | as duas setas correm em laço no lugar do spinner | pedido em andamento |
 | soltar | os colchetes se abrem ao máximo | arquivo sobre a janela |
-| tocado | no hover os colchetes se abrem, as setas dão uma volta e o símbolo cresce um pouco | nenhum: é resposta ao gesto |
+| tocado | no hover os colchetes se abrem, as setas batem e o símbolo cresce um pouco | nenhum: é resposta ao gesto |

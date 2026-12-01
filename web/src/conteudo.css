@@ -1,12 +1,4 @@
 /* Conteúdo dos itens e envios, preservado da versão anterior. */
-.upload-item { display: flex; align-items: center; gap: .75rem; border: 1px solid var(--color-border-secondary); border-radius: .75rem; padding: .85rem; }
-.upload-thumbnail { width: 3rem; height: 3rem; border-radius: .5rem; object-fit: cover; flex-shrink: 0; }
-.file-format { display: grid; place-items: center; width: 3rem; height: 3rem; background: var(--color-bg-secondary); border: 1px solid var(--color-border-secondary); color: var(--color-text-tertiary); font-size: .65rem; font-weight: 700; border-radius: .5rem; flex-shrink: 0; }
-.icon-button { padding: .5rem; border-radius: .5rem; color: var(--color-fg-tertiary); cursor: pointer; }
-.icon-button:hover { background: var(--color-bg-secondary); }
-.upload-progress { display: block; height: .35rem; margin-top: .5rem; width: 100%; border: 0; border-radius: 1rem; overflow: hidden; accent-color: var(--color-bg-brand-solid); }
-.upload-progress::-webkit-progress-bar { background: var(--color-bg-secondary); }
-.upload-progress::-webkit-progress-value { background: var(--color-bg-brand-solid); }
 .segmented { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .2rem; padding: .2rem; border-radius: .6rem; background: var(--color-bg-secondary); }
 .segmented button { padding: .4rem .65rem; border-radius: .4rem; color: var(--color-text-tertiary); font-size: .8rem; font-weight: 600; cursor: pointer; }
 .segmented button[aria-pressed=true] { background: var(--color-bg-primary); color: var(--color-text-primary); box-shadow: var(--shadow-xs); }

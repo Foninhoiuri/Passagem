@@ -11,3 +11,7 @@ Escrito a partir do que está construído. Significado e estados do símbolo: `m
 - **Jogo:** nível e sequência locais ao navegador, contando itens passados.
 - **Peças de terceiros:** Magic UI (MIT): confetti, border-beam, animated-list. React Bits NeonGlyphs e GradualBlur (MIT + Commons Clause: usar no app pode, vender o componente não). shadcn/ui input-otp (MIT). canvas-confetti (ISC). motion, uqr (MIT). Unbounded e Onest (OFL 1.1). Número rolante: Kit Web.
 - **Itens:** um cartão (`ItemCard`) e uma prévia (`Viewer`) para todos os tipos: miniatura com etiqueta do tipo, nome, tamanho, timer circular e as mesmas ações. O tipo sai de `utils/kind.ts`.
+- **Envio:** o item nasce no portal, voa em arco e assenta já na moldura final (`useVoo`); um véu de glifos se abre com a porcentagem real (`Materializar`), o anel do timer mostra a porcentagem e o cartão vira o item pronto no mesmo lugar. Item recebido também voa do portal.
+- **Streaming:** o arquivo fica no aparelho de quem oferece; cartão na mesma moldura, com ondas, selo e o anel mostrando quanto passou. O que não cabe no servidor (limite calculado na hora) pergunta antes.
+- **Prévias:** imagem, PDF, vídeo, áudio, texto, código, Markdown, CSV, XLSX, DOCX, PPTX, RTF, ZIP e link. Lidas no navegador, com teto, sempre como texto. pdfjs-dist (Apache-2.0) só quando o servidor não desenha.
+- **Exclusão:** o cartão se desfaz em glifos que o portal puxa de volta (`desintegrar`).

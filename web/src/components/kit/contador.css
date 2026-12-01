@@ -1,0 +1,22 @@
+/* Recorte do kit.css do Kit Web: só o contador. */
+@import "./contador-botao.css";
+.kw-campo { display: grid; gap: 6px; font-family: var(--kw-fonte); color: var(--kw-texto); min-width: 0; }
+.kw-campo-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.kw-rotulo { font-size: 13px; font-weight: 600; color: var(--kw-texto); }
+.kw-dica { font-size: 12px; color: var(--kw-texto-2); }
+.kw-contador {
+  display: grid; grid-template-columns: var(--kw-alvo) 1fr var(--kw-alvo); align-items: center;
+  height: var(--kw-alvo); padding: 0 2px; border-radius: 999px; background: var(--kw-fundo-suave);
+  touch-action: manipulation; user-select: none;
+}
+.kw-contador-botao {
+  display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%;
+  background: var(--kw-fundo-campo); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); cursor: pointer;
+  transition: transform 0.15s var(--kw-mola), opacity 0.2s;
+}
+.kw-contador-botao:active:not(:disabled) { transform: scale(0.9); }
+.kw-contador-botao:disabled { opacity: 0.35; cursor: default; }
+.kw-contador-valor { display: flex; align-items: baseline; justify-content: center; gap: 4px; height: 100%; align-content: center; flex-wrap: wrap; border-radius: 10px; }
+.kw-contador-numero { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums;  }
+.kw-contador-unidade { font-size: 13px; color: var(--kw-texto-2); }
+@keyframes kw-surgir { from { transform: translateY(30%); opacity: 0; } }

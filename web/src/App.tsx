@@ -135,12 +135,13 @@ function Landing({ go, joinPin, given }: { go: Go; joinPin: string; given: Clip[
     <div className="home-portal"><Portal waiting={busy} dropping={dropping} /></div>
     <div className="home-panel">
       <h2>{dropping ? 'Solte para passar' : 'De uma tela para a outra.'}</h2>
-      <p>Digite o código que aparece no outro aparelho.</p>
+      <p className="home-linha">Textos, fotos e arquivos entre aparelhos, na hora e sem conta.</p>
+      <p>Digite o código que aparece no outro aparelho:</p>
       <CodeInput ref={field} state={codeState} value={pin} onChange={v => { setPin(v); if (v) setError('') }} onComplete={c => void join(c)} disabled={busy} invalid={!!error} autoFocus={matchMedia('(hover: hover)').matches} />
       <p id="join-error" role="alert" className="error">{error}</p>
       {held.length > 0 && !busy && <div className="offer"><p><b>Ainda não foi enviado</b></p><p className="offer-text">{held.flatMap(c => c.files.length ? c.files.map(f => f.name) : c.text.slice(0, 160)).join('\n')}</p><div className="row"><Button size="md" onClick={() => void create()}>Criar sala com isso</Button><Button size="md" color="tertiary" onClick={() => setHeld([])}>Descartar</Button></div></div>}
       <div className="home-actions"><Button size="xl" iconLeading={Plus} isLoading={busy && !codeState} isDisabled={!!codeState} onClick={() => void create()}>Criar sala</Button><Button size="xl" color="secondary" isDisabled={busy} onClick={() => void pasteNow()}>Colar e passar</Button></div>
-      <p className="hint">Sem conta e sem senha. Cada item some em 24 h.</p>
+      <p className="hint">Cada item some em 24 h. Arquivos enormes vão por streaming.</p>
       <a href="/1" className="link" onClick={e => { e.preventDefault(); go('1') }}>Minha sala privada</a>
     </div>
   </div></Shell>

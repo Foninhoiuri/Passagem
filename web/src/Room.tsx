@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, MotionConfig } from 'motion/react'
-import { Check, Clipboard, Edit05, Link01, LogIn01, QrCode02, Share07, Upload01 } from '@untitledui/icons'
+import { Check, Clipboard, Edit05, Link01, LogIn01, QrCode02, Share07, Signal01, Upload01 } from '@untitledui/icons'
 import { Dialog, FileTrigger, Modal, ModalOverlay } from 'react-aria-components'
 import { Button } from '@/components/base/buttons/button'
 import { AnimatedListItem } from '@/components/acervo/animated-list-item'
@@ -8,11 +8,12 @@ import { BorderBeam } from '@/components/acervo/border-beam'
 import { Confetti, type ConfettiRef } from '@/components/acervo/confetti'
 import { Composer } from '@/components/Composer'
 import { Numero } from '@/components/kit/numero'
-import { ItemCard, itemKind, itemTitle, type Item } from '@/components/ItemCard'
+import { fmtSize, ItemCard, itemKind, itemTitle, type Item } from '@/components/ItemCard'
 import { Portal } from '@/components/Portal'
 import { Qr } from '@/components/Qr'
+import { StreamCard, StreamConfig } from '@/components/StreamCard'
 import { Viewer } from '@/components/Viewer'
-import { UploadList, useUploads } from '@/components/UploadZone'
+import { UploadCard, useUploads } from '@/components/UploadZone'
 import { Shell } from '@/Shell'
 import { api, ApiError, setCsrf } from '@/utils/api'
 import { clipFromPaste, clipKey, copy, markSeen, roomCode, peekClipboard, readClipboard, typingIn, type Clip } from '@/utils/clipboard'
@@ -20,8 +21,9 @@ import { useDropping } from '@/utils/drop'
 import { addTotal, levelOf, total } from '@/utils/game'
 import { canLeave, guardLeave } from '@/utils/leave'
 import { energia, onda } from '@/utils/magia'
+import { useStreams, type Stream } from '@/utils/streaming'
 
-type RoomData = { items: Item[]; pin: string | null; devices: number; maxFileMb: number; itemTtlHours: number; now: number; isPrivate: boolean; sharedRooms?: { code: string; pin: string | null; expiresAt: number }[] }
+type RoomData = { items: Item[]; pin: string | null; devices: number; maxFileMb: number; maxNow: number; streams: Stream[]; itemTtlHours: number; now: number; isPrivate: boolean; sharedRooms?: { code: string; pin: string | null; expiresAt: number }[] }
 const fmtPin = (p: string) => p.slice(0, 3) + ' ' + p.slice(3)
 const left = (t: number) => { const h = Math.max(0, (t - Date.now()) / 3600e3); return h < 1 ? `some em ${Math.max(1, Math.ceil(h * 60))} min` : `some em ${Math.ceil(h)} h` }
 const message = (e: unknown) => e instanceof ApiError ? e.message : 'Sem conexão. Tente novamente.'
@@ -33,6 +35,8 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
   const [closed, setClosed] = useState<'' | 'room' | 'session'>('')
   const [invite, setInvite] = useState<{ code: string; clip: Clip }[]>([])
   const leavingWith = useRef<unknown>(null)
+  const [config, setConfig] = useState('')
+  const [big, setBig] = useState<File[]>([])
   const [unsent, setUnsent] = useState<string[]>([])
   const [draft, setDraft] = useState(false)
   const [slow, setSlow] = useState(false)
@@ -52,6 +56,10 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
   const [status, setStatus] = useState('')
   const known = useRef<Set<string> | null>(null)
   const mine = useRef(new Set<string>())
+  // Mesma chave do cartão de envio para o item pronto: ele é trocado no lugar, sem piscar. E quem nasceu depois de a sala abrir voa do portal.
+  const slots = useRef(new Map<string, string>())
+  const came = useRef(new Set<string>())
+  const streamsSeen = useRef(new Set<string>() as Set<string> & { ready?: boolean })
   const party = useRef<ConfettiRef>(null)
   const wasLinked = useRef(false)
   const lastPass = useRef(0)
@@ -74,6 +82,9 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
       if (!alive.current) return
       const fresh = known.current ? r.items.filter(i => !known.current!.has(i.id)) : []
       known.current = new Set(r.items.map(i => i.id))
+      for (const i of fresh) came.current.add(i.id)
+      for (const s of r.streams) { if (!streamsSeen.current.has(s.id)) { if (streamsSeen.current.ready) came.current.add(s.id); streamsSeen.current.add(s.id) } }
+      streamsSeen.current.ready = true
       // A resposta do envio pode chegar depois da consulta; espera antes de contar como recebido.
       if (fresh.length) setTimeout(() => {
         const got = fresh.filter(i => !mine.current.has(i.id))
@@ -87,21 +98,28 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
       if (!alive.current) return
       // A tela continua montada: rascunho e envios que falharam não somem junto com a sala.
       if (e instanceof ApiError && e.status === 401 && code === '1') { setCsrf(); setClosed('session') }
-      else if (e instanceof ApiError && e.status === 404) { setClosed('room'); setRoom(old => old && { ...old, items: [], devices: 0 }) }
+      else if (e instanceof ApiError && e.status === 404) { setClosed('room'); setRoom(old => old && { ...old, items: [], streams: [], devices: 0 }) }
       else setOffline(true)
     } finally { if (alive.current) setLoaded(true) }
   }, [code, passed, celebrate])
   useEffect(() => () => { alive.current = false }, [])
   useEffect(() => { alive.current = true; if (closed) return; void load(); const t = setInterval(() => { if (!document.hidden) void load() }, 2500); return () => clearInterval(t) }, [load, closed])
 
-  const up = useUploads(code, room?.maxFileMb ?? 5120, id => { mine.current.add(id); setSent(n => n + 1); passed(1); void load() })
+  const up = useUploads(code, room?.maxFileMb ?? 5120, (id, local) => { mine.current.add(id); slots.current.set(id, local); setSent(n => n + 1); passed(1); void load() })
+  const live = useStreams(code, setError, () => { setSent(n => n + 1); passed(1) }, name => { setStatus(`Streaming concluído: ${name}`); void load() })
   const sendText = async (text: string) => {
     const item = await api(`/api/${code}/text`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })
     mine.current.add(item.id); setSent(n => n + 1); passed(1); void load()
   }
   const send = async (clip: Clip) => {
     setError('')
-    if (clip.files.length) return up.select(clip.files)
+    if (clip.files.length) {
+      // O que não cabe no servidor agora pergunta se vai por streaming; o resto sobe normalmente.
+      const max = room ? room.maxNow : Infinity, over = clip.files.filter(f => f.size > max)
+      if (over.length) setBig(l => [...l, ...over])
+      const fit = clip.files.filter(f => f.size <= max)
+      return fit.length ? up.select(fit) : undefined
+    }
     if (!clip.text.trim()) return setError('Não há nada copiado para enviar.')
     setBusy('text')
     // Falhou? Fica na lista de não enviados até ir ou ser descartado.
@@ -149,7 +167,7 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
   useEffect(() => { if (!uploading) { setSlow(false); return } const t = setTimeout(() => setSlow(true), 500); return () => clearTimeout(t) }, [uploading])
   const progress = slow && uploading ? up.progress : null
   const unsaved = useRef<() => boolean>(() => false)
-  unsaved.current = () => draft || unsent.length > 0 || invite.some(i => i !== leavingWith.current) || waitingClips.current.length > 0 || busy === 'text' || up.uploads.some(u => u.status !== 'complete')
+  unsaved.current = () => live.ids.length > 0 || live.opening > 0 || big.length > 0 || draft || unsent.length > 0 || invite.some(i => i !== leavingWith.current) || waitingClips.current.length > 0 || busy === 'text' || up.uploads.some(u => u.status !== 'complete')
   useEffect(() => { guardLeave(() => unsaved.current()); return () => guardLeave(null) }, [])
 
   const flash = async (id: string, value: string) => { try { await copy(value); setCopied(id); setTimeout(() => setCopied(''), 1500) } catch { setError('Não foi possível copiar. Selecione e copie à mão.') } }
@@ -168,12 +186,13 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
     try {
       const r = await api(confirm.kind === 'item' ? `/api/${code}/item/${confirm.item.id}` : `/api/rooms/${confirm.code}`, { method: 'DELETE' })
       setConfirm(null)
-      if (r.roomClosed) { setClosed('room'); setRoom(old => old && { ...old, items: [], devices: 0 }) } else await load()
+      if (r.roomClosed) { setClosed('room'); setRoom(old => old && { ...old, items: [], streams: [], devices: 0 }) } else await load()
     } catch (e) { setConfirm(null); setError(message(e)) } finally { setBusy('') }
   }
 
   const unsentCards = unsent.map((t, i) => <div className="offer" key={i + t.slice(0, 20)}><p><b>Não foi enviado</b></p><p className="offer-text">{t.slice(0, 160)}</p><div className="row">{!closed && <Button size="md" onClick={() => { setUnsent(l => l.filter((_, k) => k !== i)); void send({ files: [], text: t }) }}>Tentar de novo</Button>}<Button size="md" color="secondary" onClick={() => void flash('unsent' + i, t)}>{copied === 'unsent' + i ? 'Copiado' : 'Copiar'}</Button><Button size="md" color="tertiary" onClick={() => setUnsent(l => l.filter((_, k) => k !== i))}>Descartar</Button></div></div>)
   if (!room) return <Shell go={go}><div className="center">{!loaded ? <><Portal waiting /><p role="status">Abrindo sala…</p></> : <><Portal /><p role="alert">{closed === 'room' ? `Sala não encontrada ou encerrada.${waitingClips.current.length ? ' O que você colou não foi enviado.' : ''}` : closed ? 'Sua sessão terminou.' : 'Sem conexão. Tentando de novo.'}</p>{error && <p role="alert" className="error">{error}</p>}{unsentCards}<Button size="lg" onClick={() => closed === 'session' ? onLogout() : go('')}>{closed === 'session' ? 'Entrar de novo' : 'Voltar ao início'}</Button></>}</div></Shell>
+  const hidden = new Set(up.uploads.map(u => u.itemId)), items = room.items.filter(i => !hidden.has(i.id))
   const linked = !offline && !closed && room.devices > 1, lv = levelOf(score)
   const level = <p className="level" title={lv.next ? `Cada item que este aparelho passa conta um ponto. Próximo nível em ${lv.next - score}.` : 'Nível máximo'}><b>Nível {lv.index + 1}: {lv.name}</b><span>{lv.next ? <>{lv.next - score === 1 ? 'falta' : 'faltam'} <Numero valor={lv.next - score} /> {lv.next - score === 1 ? 'item' : 'itens'}</> : <><Numero valor={score} /> itens</>}</span><progress value={lv.next ? score - lv.floor : 1} max={lv.next ? lv.next - lv.floor : 1} aria-label="Progresso até o próximo nível" /></p>
   return <MotionConfig reducedMotion="user"><Shell go={go} aside={level}>
@@ -192,6 +211,7 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
         <div className="actions">
           <Button size="xl" iconLeading={Clipboard} isLoading={busy === 'paste'} onClick={() => void pasteNow()}>Colar</Button>
           <FileTrigger allowsMultiple onSelect={f => { if (f) void send({ files: Array.from(f), text: '' }) }}><Button size="xl" color="secondary" iconLeading={Upload01} aria-label="Escolher arquivos"><span className="wide-only">Arquivos</span></Button></FileTrigger>
+          <FileTrigger allowsMultiple onSelect={f => { if (f) void live.open(Array.from(f)) }}><Button size="xl" color="secondary" iconLeading={Signal01} isLoading={live.opening > 0} aria-label="Passar por streaming"><span className="wide-only">Streaming</span></Button></FileTrigger>
           <Button size="xl" color="secondary" iconLeading={Edit05} aria-label="Escrever texto" onClick={() => setComposing(true)}><span className="wide-only">Escrever</span></Button>
         </div>
         <p className="hint wide-only">Ctrl+V ou arraste um arquivo para qualquer lugar desta página.</p>
@@ -202,14 +222,27 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
         {unsentCards}
         {error && <p role="alert" className="error">{error}</p>}
         {offer && <div className="offer"><BorderBeam size={90} duration={4} colorFrom="#bda4ff" colorTo="#7f56d9" /><div className="offer-body"><p><b>Você tem algo copiado</b></p><p className="offer-text">{offer.files.length ? offer.files.map(f => f.name).join(', ') : offer.text.slice(0, 160)}</p></div><div className="row"><Button size="md" onClick={() => { const c = offer; setOffer(null); markSeen(c); take.current(c) }}>Passar</Button><Button size="md" color="tertiary" onClick={() => { markSeen(offer); setOffer(null) }}>Agora não</Button></div></div>}
-        <UploadList up={up} />
         {room.isPrivate && !!room.sharedRooms?.length && <div className="shared"><h3>Salas abertas</h3><ul>{room.sharedRooms.map(r => <li key={r.code}><button type="button" className="link" onClick={() => go(r.code)}>{r.pin ? fmtPin(r.pin) : 'Sala antiga'}</button><span className="hint">{left(r.expiresAt)}</span><Button size="md" color="tertiary" onClick={() => setConfirm({ kind: 'room', code: r.code })}>Encerrar</Button></li>)}</ul></div>}
-        {room.items.length ? <ul className="items"><AnimatePresence initial={false}>{room.items.map(it => <AnimatedListItem key={it.id}><li><ItemCard code={code} item={it} ttlMs={room.itemTtlHours * 3600e3} skew={skew} copied={copied === it.id} onOpen={() => setViewing(it)} onCopy={t => void flash(it.id, t)} onDelete={() => setConfirm({ kind: 'item', item: it })} /></li></AnimatedListItem>)}</AnimatePresence></ul> : !closed && <div className="empty"><h3>Nada passou por aqui ainda</h3><p>Cole, solte ou escreva. Aparece nos dois aparelhos na hora.</p></div>}
+        {!items.length && !up.uploads.length && !room.streams.length && !closed && <div className="empty"><h3>Nada passou por aqui ainda</h3><p>Cole, solte ou escreva. Aparece nos dois aparelhos na hora.</p></div>}
+        <ul className="items"><AnimatePresence initial={false}>
+          {[...up.uploads].reverse().map(u => <AnimatedListItem key={u.id} born><li><UploadCard up={up} item={u} onStream={f => void live.open([f])} /></li></AnimatedListItem>)}
+          {room.streams.map(s => <AnimatedListItem key={'s' + s.id} born={came.current.has(s.id)}><li><StreamCard code={code} stream={s} mine={live.ids.includes(s.id)} born={came.current.has(s.id)} onConfig={() => setConfig(s.id)} onStop={() => { live.stop(s.id); void load() }} /></li></AnimatedListItem>)}
+          {items.map(it => { const slot = slots.current.get(it.id); return <AnimatedListItem key={slot || it.id} born={!!slot || came.current.has(it.id)}><li><ItemCard code={code} item={it} ttlMs={room.itemTtlHours * 3600e3} skew={skew} copied={copied === it.id} born={!slot && came.current.has(it.id)} onOpen={() => setViewing(it)} onCopy={t => void flash(it.id, t)} onDelete={() => setConfirm({ kind: 'item', item: it })} /></li></AnimatedListItem> })}
+        </AnimatePresence></ul>
+        {live.ids.length > 0 && <p className="hint">Deixe esta página aberta: o streaming sai deste aparelho.</p>}
+        {up.uploads.some(u => u.status === 'paused' || u.status === 'failed') && <p className="hint">Retomar continua de onde parou. Se recarregar a página, escolha o mesmo arquivo.</p>}
         <p className="hint">Cada item some {room.itemTtlHours} h depois do envio.{room.isPrivate ? ' Saia ao usar computadores de outras pessoas.' : ' Quem tem o código ou o link pode ver, enviar e apagar.'}</p>
       </section>
     </div>
     <Viewer code={code} item={viewing && room.items.some(i => i.id === viewing.id) ? viewing : null} copied={copied === viewing?.id} onCopy={t => { if (viewing) void flash(viewing.id, t) }} onClose={() => setViewing(null)} />
     <Composer isOpen={composing} onClose={() => setComposing(false)} onSend={sendText} onDraft={setDraft} />
+    <StreamConfig stream={room.streams.find(s => s.id === config) || null} onClose={() => setConfig('')} onSave={async n => { await live.setLimit(config, n); await load() }} />
+    <ModalOverlay isOpen={big.length > 0} onOpenChange={o => { if (!o) setBig([]) }} isDismissable className="overlay"><Modal className="dialog"><Dialog aria-labelledby="big-title" className="sheet-body">
+      <h2 id="big-title">{big.length === 1 ? 'Este arquivo não cabe no servidor' : 'Estes arquivos não cabem no servidor'}</h2>
+      <ul className="big-lista">{big.map((f, i) => <li key={i}><span>{f.name}</span><b>{fmtSize(f.size)}</b></li>)}</ul>
+      <p>Agora cabem arquivos de até {fmtSize(room.maxNow)} nesta sala. Por streaming não há limite: {big.length === 1 ? 'ele fica' : 'eles ficam'} neste aparelho e {big.length === 1 ? 'passa' : 'passam'} direto quando alguém clicar em baixar. Deixe esta página aberta.</p>
+      <div className="row end wrap"><Button size="lg" color="secondary" onClick={() => setBig([])}>Cancelar</Button><Button size="lg" iconLeading={Signal01} onClick={() => { const f = big; setBig([]); void live.open(f) }}>Passar por streaming</Button></div>
+    </Dialog></Modal></ModalOverlay>
     <ModalOverlay isOpen={!!confirm} onOpenChange={o => { if (!o && busy !== 'confirm') setConfirm(null) }} isDismissable className="overlay"><Modal className="dialog"><Dialog aria-labelledby="confirm-title" className="sheet-body">
       <h2 id="confirm-title">{confirm?.kind === 'room' ? 'Encerrar esta sala?' : 'Apagar este item?'}</h2>
       <p>{confirm?.kind === 'room' ? 'Os arquivos dela serão apagados e o código deixa de funcionar.' : `${confirm?.kind === 'item' ? itemTitle(confirm.item, itemKind(confirm.item)) : ''} será apagado para todos.${!room.isPrivate && room.items.length === 1 ? ' É o último item, então a sala também fecha.' : ''}`}</p>

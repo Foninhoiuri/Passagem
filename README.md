@@ -8,7 +8,7 @@ Cada item expira 24 horas após o envio, mesmo se outros itens forem adicionados
 
 ## Transferências e instalação
 
-Até 5 GiB por arquivo, 8 GiB por sala e 12 GiB no total, com reserva de 2 GiB livres no disco. Envios usam partes de 8 MiB e não carregam o arquivo inteiro na memória do servidor. Após uma interrupção ou recarga, selecione novamente o mesmo arquivo para retomar; transferências pendentes expiram em seis horas. Downloads aceitam Range. Fotos compatíveis recebem miniaturas WebP; os originais são baixados como anexos.
+Qualquer tipo de arquivo. Até 5 GiB por arquivo, 8 GiB por sala e 12 GiB no total, com reserva de 2 GiB livres no disco; o que não cabe vai por streaming (`server/streams.js`): passa do navegador de quem oferece direto para o download, sem disco, enquanto a página dele estiver aberta. Envios usam partes de 8 MiB e não carregam o arquivo inteiro na memória do servidor. Após uma interrupção ou recarga, selecione novamente o mesmo arquivo para retomar; transferências pendentes expiram em seis horas. Downloads aceitam Range. Fotos compatíveis recebem miniaturas WebP; os originais são baixados como anexos.
 
 O PWA pode ser instalado pelo navegador. Seu cache contém apenas recursos públicos de instalação e a página sem conexão; arquivos, textos e respostas das salas exigem conexão e não são armazenados pelo service worker.
 

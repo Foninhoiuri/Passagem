@@ -98,7 +98,7 @@ export function guard(req, res, url) {
   res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('X-Frame-Options', 'DENY')
   res.setHeader('Referrer-Policy', 'no-referrer'); res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()')
   res.setHeader('Cache-Control', 'no-store')
-  res.setHeader(process.env.CSP_REPORT_ONLY === 'true' ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy', "default-src " + ((isPublicPwaAsset(url.pathname) || url.pathname === '/instalar.html') ? "'self'" : "'none'") + "; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; manifest-src 'self'; worker-src 'self'")
+  res.setHeader(process.env.CSP_REPORT_ONLY === 'true' ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy', "default-src " + ((isPublicPwaAsset(url.pathname) || url.pathname === '/instalar.html') ? "'self'" : "'none'") + "; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; manifest-src 'self'; worker-src 'self'")
   if (originUrl.protocol === 'https:') res.setHeader('Strict-Transport-Security', 'max-age=31536000')
   if (PRODUCTION && (!trustedProxy(req) || req.headers['x-forwarded-proto'] !== 'https')) {
     res.writeHead(308, { Location: ORIGIN + url.pathname + url.search }); res.end(); return false

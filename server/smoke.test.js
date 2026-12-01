@@ -52,8 +52,9 @@ try{
  const text=await req(`/api/${c}/text`,'POST',{text:'guest message'});assert.equal(text.status,201)
  assert.equal((await req('/api/rooms','POST',undefined,false)).status,201,'guest can create rooms')
  assert.equal((await req(`/api/rooms/${c}`,'DELETE')).status,401,'guest cannot close rooms')
- assert.equal((await init(c,'x.svg',5,'image/svg+xml')).status,415)
- assert.equal((await init(c,'x.txt',5,'image/png')).status,415)
+ // Any type is accepted; it always leaves as an attachment.
+ for(const [n,t] of [['x.svg','image/svg+xml'],['x.txt','image/png'],['UserdataBackup.jwlibrary',''],['x.html','text/html'],['semextensao','']]){const q=await init(c,n,5,t);assert.equal(q.status,201,n);await req(`/api/${c}/uploads/${(await q.json()).id}`,'DELETE')}
+ for(const n of ['','   ',7,null])assert.equal((await init(c,n,5)).status,400)
  assert.equal((await init(c,'big.bin',5*1048576)).status,413)
  // Resume across a server restart. Reservations apply before any bytes arrive.
  let r=await init(c,'transfer.bin',3*1048576);assert.equal(r.status,201);const upload=await r.json()
@@ -76,8 +77,9 @@ try{
  r=await init(other,'reserve.bin',4*1048576-128);assert.equal(r.status,201);const reserve=await r.json()
  assert.equal((await init(other,'global-full.bin',129)).status,507,'global pending reservations enforced')
  await req(`/api/${other}/uploads/${reserve.id}`,'DELETE')
- // MIME, signature and traversal checks; binaries are always downloaded, never executed.
- r=await init(other,'fake.png',3,'image/png');const bad=await r.json();await req(`/api/${other}/uploads/${bad.id}`,'PATCH',Buffer.from('bad'),false,{'content-type':'application/octet-stream','upload-offset':'0'});assert.equal((await req(`/api/${other}/uploads/${bad.id}/complete`,'POST')).status,415);await req(`/api/${other}/uploads/${bad.id}`,'DELETE')
+ // Active content is stored but can only ever be downloaded; a wrong extension is not executed or thumbnailed.
+ const put=async(n,t,b)=>{const u=await(await init(other,n,b.length,t)).json();await req(`/api/${other}/uploads/${u.id}`,'PATCH',b,false,{'content-type':'application/octet-stream','upload-offset':'0'});assert.equal((await req(`/api/${other}/uploads/${u.id}/complete`,'POST')).status,201);return u.id}
+ for(const n of ['page.html','draw.svg','fake.png','fake.mp4']){const id=await put(n,'',Buffer.from('<script>alert(1)</script>')),f=await req(`/api/${other}/file/${id}`);assert.match(f.headers.get('content-disposition'),/^attachment/);assert.equal(f.headers.get('content-type'),'application/octet-stream');assert.equal(f.headers.get('x-content-type-options'),'nosniff');assert.equal((await req(`/api/${other}/thumbnail/${id}`)).status,404);const m=await req(`/api/${other}/media/${id}`);assert.ok(n==='fake.mp4'?m.headers.get('content-type')==='video/mp4'&&m.headers.get('x-content-type-options')==='nosniff':m.status===415,n)}
  assert.equal((await req('/api/..%2f..%2fetc')).status,404)
  for(const u of ['/.env','/.git/config','/assets/index.js.map','/server/security.js'])assert.equal((await req(u)).status,404)
  // Public installation icons must work without a session, including Apple's conventional paths.

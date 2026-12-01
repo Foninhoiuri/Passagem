@@ -1,0 +1,32 @@
+/* Contador, variante 'botao' e aviso de limite. Fechado: pílula clara com "Adicionar +"; aberto: pílula escura "− n +", largura animada. */
+.kw-qtd { position: relative; display: inline-flex; font-family: var(--kw-fonte); }
+.kw-qtd-pilula {
+  position: relative; height: 40px; width: 112px; overflow: hidden; border-radius: 999px;
+  background: var(--kw-fundo-campo); color: var(--kw-texto); box-shadow: inset 0 0 0 1px var(--kw-borda);
+  transition: width 0.32s var(--kw-mola), background 0.2s, color 0.2s, box-shadow 0.2s;
+}
+.kw-qtd-pilula[data-aberto] { width: 116px; background: var(--kw-texto); color: var(--kw-fundo-campo); box-shadow: inset 0 0 0 1px var(--kw-texto); }
+.kw-qtd svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.kw-qtd button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+.kw-qtd-add { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 0 12px 0 16px; border: 0; background: none; border-radius: 999px; cursor: pointer; }
+.kw-qtd-add:hover { background: var(--kw-fundo-suave); }
+.kw-qtd-rotulo { font-size: 14px; font-weight: 500; }
+.kw-qtd-grupo { position: absolute; inset: 0; animation: kw-qtd-entra 0.25s var(--kw-mola); }
+@keyframes kw-qtd-entra { from { opacity: 0; transform: translateX(12px); } }
+.kw-qtd-botao { position: absolute; top: 0; bottom: 0; width: 40px; display: grid; place-items: center; border: 0; background: none; border-radius: 999px; cursor: pointer; transition: background 0.15s; touch-action: manipulation; }
+.kw-qtd-menos { left: 0; } .kw-qtd-mais { right: 0; }
+.kw-qtd-botao:hover { background: color-mix(in srgb, var(--kw-fundo-campo) 14%, transparent); }
+.kw-qtd-botao:active { background: color-mix(in srgb, var(--kw-fundo-campo) 24%, transparent); }
+.kw-qtd-botao[data-max] { opacity: 0.4; }
+.kw-qtd-menos svg[viewBox] path { transition: d 0.2s; }
+.kw-qtd-valor { position: absolute; left: 40px; right: 40px; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; overflow: hidden; }
+.kw-qtd-treme { display: inline-flex; animation: kw-qtd-treme 0.3s ease-out; }
+@keyframes kw-qtd-treme { 20% { transform: translateX(-3px); } 40% { transform: translateX(3px); } 60% { transform: translateX(-2px); } 80% { transform: translateX(2px); } }
+.kw-qtd-aviso { position: absolute; right: 0; bottom: calc(100% + 8px); padding: 5px 9px; border-radius: 8px; background: var(--kw-texto); color: var(--kw-fundo-campo); font-size: 11px; font-weight: 600; white-space: nowrap; pointer-events: none; animation: kw-qtd-aviso 0.2s ease-out; }
+@keyframes kw-qtd-aviso { from { opacity: 0; transform: translateY(4px); } }
+.kw-qtd-botao:focus-visible, .kw-qtd-add:focus-visible { outline: 3px solid color-mix(in srgb, var(--kw-acento) 55%, transparent); outline-offset: -3px; }
+@media (prefers-reduced-motion: reduce) { .kw-qtd-pilula, .kw-qtd-grupo, .kw-qtd-treme, .kw-qtd-aviso { animation: none; transition: none; } }
+
+.kw-contador-botao[data-max] { opacity: 0.4; }
+.kw-qtd > .kw-contador { width: 100%; }
+.kw-contador-botao:disabled { opacity: 0.35; }
