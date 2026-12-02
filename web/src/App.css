@@ -37,11 +37,11 @@ h2, h3 { font-family: var(--display); font-weight: 600; text-wrap: balance; lett
 .portal-tela[data-linked], .portal-seta[data-arrived] { stroke: var(--faisca); }
 .portal-trilho { fill: rgb(189 164 255 / .16); opacity: 0; transition: opacity .3s; } .portal-trilho[data-on] { opacity: 1; }
 
-.home { flex: 1; display: grid; align-content: center; justify-items: center; gap: 1.5rem; padding: 1rem 0; }
+.home { flex: 1; display: grid; align-content: center; justify-items: center; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding: 1rem 0; }
 .home-portal { width: min(44vw, 12rem); }
-.home-panel { width: 100%; max-width: 27rem; display: grid; gap: .85rem; }
+.home-panel { width: 100%; max-width: 27rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .85rem; }
 .home-panel h2 { font-size: clamp(1.5rem, 6.5vw, 2rem); line-height: 1.15; } .home-panel > p:not(.error) { color: var(--apoio); }
-.home-panel > .home-linha { color: var(--texto); font-weight: 500; font-size: clamp(.82rem, 3.65vw, 1rem); white-space: nowrap; } .home-actions { display: grid; gap: .65rem; }
+.home-panel > .home-linha { color: var(--texto); font-weight: 500; font-size: clamp(.82rem, 3.65vw, 1rem); text-wrap: balance; } .home-actions { display: grid; gap: .65rem; }
 .code-input { display: grid !important; grid-template-columns: repeat(6, 1fr); gap: .5rem; margin-top: .35rem; }
 .code-slot { position: relative; display: grid; place-items: center; height: clamp(4.6rem, 19vw, 5.6rem); border-radius: .9rem; background: var(--painel); box-shadow: inset 0 0 0 1.5px var(--linha); font: 700 clamp(1.9rem, 8.5vw, 2.6rem)/1 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; transition: box-shadow .2s, background .2s; }
 .code-slot[data-active] { box-shadow: inset 0 0 0 2.5px var(--lilas); } .code-slot[data-filled] { background: var(--painel-2); animation: cair .35s var(--kw-mola); }
