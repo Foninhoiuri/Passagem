@@ -139,6 +139,25 @@ export function useUploads(code: string, maxFileMb: number, onComplete: (id: str
 
 const left = (s: number) => s < 60 ? `${Math.max(1, Math.round(s))} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace('.', ',')} h`
 
+/** O arquivo chegando de outro aparelho: mesmo véu de glifos do envio, aberto pela porcentagem que o servidor já recebeu. */
+export function ChegandoCard({ item }: { item: { name: string; size: number; offset: number } }) {
+  const card = useRef<HTMLElement>(null)
+  useVoo(card, true)
+  const kind = fileKind(item.name, item.size), pct = item.size ? Math.min(99, item.offset / item.size * 100) : 0
+  return <article ref={card} className="item item-envio" aria-label={`Chegando ${item.name}`}>
+    <span className="item-open thumb" data-media={kind.media}>
+      <Materializar progress={pct} frozen={false} />
+      <span className="varredura" style={{ bottom: `${pct}%` }} />
+      <span className="thumb-kind">{kind.label}</span>
+    </span>
+    <div className="item-info"><p className="item-title" title={item.name}>{item.name}</p><p className="hint">Chegando, {size(item.size)}</p></div>
+    <span className="timer anel" role="progressbar" aria-valuenow={Math.floor(pct)} aria-valuemin={0} aria-valuemax={100} aria-label={`Chegada de ${item.name}`}>
+      <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19.5" /><circle cx="22" cy="22" r="19.5" pathLength="1" strokeDasharray={`${pct / 100} 1`} /></svg>
+      <b><Numero valor={`${Math.floor(pct)}%`} /></b>
+    </span>
+  </article>
+}
+
 /** O item subindo, na mesma moldura do item pronto: nasce no portal e a miniatura se materializa com a porcentagem. */
 export function UploadCard({ up, item, onStream }: { up: ReturnType<typeof useUploads>; item: Upload; onStream: (f: File) => void }) {
   const card = useRef<HTMLElement>(null)

@@ -14,7 +14,7 @@ import { Portal } from '@/components/Portal'
 import { Qr } from '@/components/Qr'
 import { StreamCard, StreamConfig } from '@/components/StreamCard'
 import { Viewer } from '@/components/Viewer'
-import { UploadCard, useUploads } from '@/components/UploadZone'
+import { ChegandoCard, UploadCard, useUploads } from '@/components/UploadZone'
 import { Shell } from '@/Shell'
 import { api, ApiError, setCsrf } from '@/utils/api'
 import { clipFromPaste, clipKey, copy, markSeen, roomCode, peekClipboard, readClipboard, typingIn, type Clip } from '@/utils/clipboard'
@@ -24,7 +24,7 @@ import { canLeave, guardLeave } from '@/utils/leave'
 import { energia, onda } from '@/utils/magia'
 import { useStreams, type Stream } from '@/utils/streaming'
 
-type RoomData = { items: Item[]; pin: string | null; devices: number; maxFileMb: number; maxNow: number; streams: Stream[]; itemTtlHours: number; now: number; isPrivate: boolean; sharedRooms?: { code: string; pin: string | null; expiresAt: number }[] }
+type RoomData = { items: Item[]; incoming?: { id: string; name: string; size: number; offset: number }[]; pin: string | null; devices: number; maxFileMb: number; maxNow: number; streams: Stream[]; itemTtlHours: number; now: number; isPrivate: boolean; sharedRooms?: { code: string; pin: string | null; expiresAt: number }[] }
 const fmtPin = (p: string) => p.slice(0, 3) + ' ' + p.slice(3)
 const left = (t: number) => { const h = Math.max(0, (t - Date.now()) / 3600e3); return h < 1 ? `some em ${Math.max(1, Math.ceil(h * 60))} min` : `some em ${Math.ceil(h)} h` }
 const message = (e: unknown) => e instanceof ApiError ? e.message : 'Sem conexão. Tente novamente.'
@@ -60,6 +60,7 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
   // Mesma chave do cartão de envio para o item pronto: ele é trocado no lugar, sem piscar. E quem nasceu depois de a sala abrir voa do portal.
   const slots = useRef(new Map<string, string>())
   const came = useRef(new Set<string>())
+  const chegando = useRef(new Set<string>()) // já vistos como "chegando": ao fechar, o cartão só vira o item, sem voar de novo
   const streamsSeen = useRef(new Set<string>() as Set<string> & { ready?: boolean })
   const party = useRef<ConfettiRef>(null)
   const wasLinked = useRef(false)
@@ -83,7 +84,8 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
       if (!alive.current) return
       const fresh = known.current ? r.items.filter(i => !known.current!.has(i.id)) : []
       known.current = new Set(r.items.map(i => i.id))
-      for (const i of fresh) came.current.add(i.id)
+      for (const i of r.incoming ?? []) chegando.current.add(i.id)
+      for (const i of fresh) if (!chegando.current.has(i.id)) came.current.add(i.id)
       for (const s of r.streams) { if (!streamsSeen.current.has(s.id)) { if (streamsSeen.current.ready) came.current.add(s.id); streamsSeen.current.add(s.id) } }
       streamsSeen.current.ready = true
       // A resposta do envio pode chegar depois da consulta; espera antes de contar como recebido.
@@ -227,9 +229,10 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
         {error && <p role="alert" className="error">{error}</p>}
         {offer && <div className="offer"><BorderBeam size={90} duration={4} colorFrom="#bda4ff" colorTo="#7f56d9" /><div className="offer-body"><p><b>Você tem algo copiado</b></p><p className="offer-text">{offer.files.length ? offer.files.map(f => f.name).join(', ') : offer.text.slice(0, 160)}</p></div><div className="row"><Button size="md" onClick={() => { const c = offer; setOffer(null); markSeen(c); take.current(c) }}>Passar</Button><Button size="md" color="tertiary" onClick={() => { markSeen(offer); setOffer(null) }}>Agora não</Button></div></div>}
         {room.isPrivate && !!room.sharedRooms?.length && <div className="shared"><h3>Salas abertas</h3><ul>{room.sharedRooms.map(r => <li key={r.code}><button type="button" className="link" onClick={() => go(r.code)}>{r.pin ? fmtPin(r.pin) : 'Sala antiga'}</button><span className="hint">{left(r.expiresAt)}</span><Button size="md" color="tertiary" onClick={() => setConfirm({ kind: 'room', code: r.code })}>Encerrar</Button></li>)}</ul></div>}
-        {!items.length && !up.uploads.length && !room.streams.length && !closed && <div className="empty"><h3>Nada passou por aqui ainda</h3><p>Cole, solte ou escreva. Aparece nos dois aparelhos na hora.</p></div>}
+        {!items.length && !up.uploads.length && !room.streams.length && !room.incoming?.length && !closed && <div className="empty"><h3>Nada passou por aqui ainda</h3><p>Cole, solte ou escreva. Aparece nos dois aparelhos na hora.</p></div>}
         <ul className="items"><AnimatePresence initial={false}>
           {[...up.uploads].reverse().map(u => <AnimatedListItem key={u.id} born><li><UploadCard up={up} item={u} onStream={f => void live.open([f])} /></li></AnimatedListItem>)}
+          {(room.incoming ?? []).filter(i => !items.some(it => it.id === i.id)).map(i => <AnimatedListItem key={i.id} born><li><ChegandoCard item={i} /></li></AnimatedListItem>)}
           {room.streams.map(s => <AnimatedListItem key={'s' + s.id} born={came.current.has(s.id)}><li><StreamCard code={code} stream={s} mine={live.ids.includes(s.id)} born={came.current.has(s.id)} onConfig={() => setConfig(s.id)} onStop={() => { live.stop(s.id); void load() }} /></li></AnimatedListItem>)}
           {items.map(it => { const slot = slots.current.get(it.id); return <AnimatedListItem key={slot || it.id} born={!!slot || came.current.has(it.id)}><li><Protege falha={<article className="item item-falha"><p className="hint">Este item não pôde ser desenhado.</p><Button size="md" color="secondary" onClick={() => setConfirm({ kind: 'item', item: it })}>Apagar</Button></article>}><ItemCard code={code} item={it} ttlMs={room.itemTtlHours * 3600e3} skew={skew} copied={copied === it.id} born={!slot && came.current.has(it.id)} onOpen={() => setViewing(it)} onCopy={t => void flash(it.id, t)} onDelete={() => setConfirm({ kind: 'item', item: it })} /></Protege></li></AnimatedListItem> })}
         </AnimatePresence></ul>

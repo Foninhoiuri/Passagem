@@ -92,12 +92,27 @@ export function capacity(c, size) {
   if (available - all.reduce((n,u) => n + u.remaining, 0) - size < reserve) throw error(507, 'Espaço livre insuficiente para enviar este arquivo com segurança.')
 }
 const fileName = n => { if (typeof n !== 'string' || !n.trim() || n.length > 500) throw error(400, 'Nome de arquivo inválido.'); return safeName(n) || 'arquivo' }
-export function startUpload(c, data) {
+// Bytes já recebidos de cada envio, ao vivo (o arquivo de metadados só muda ao fim de cada parte).
+const flow = new Map()
+/** Envios em andamento de outros aparelhos da sala, para quem recebe ver o arquivo chegando. */
+export function incoming(c, device) {
+  const dir = upDir(c); if (!fs.existsSync(dir)) return []
+  const now = Date.now()
+  return fs.readdirSync(dir).filter(f => /^[a-f0-9]{32}\.json$/.test(f)).flatMap(f => {
+    try {
+      const m = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), live = flow.get(m.id)
+      const seen = Math.max(m.updatedAt || 0, live?.at || 0)
+      if (!m.device || m.device === device || now - seen > 60000 || fs.existsSync(fileMeta(c, m.id))) return []
+      return [{ id: m.id, name: m.name, size: m.size, offset: Math.max(m.offset, live?.bytes || 0) }]
+    } catch { return [] }
+  })
+}
+export function startUpload(c, data, device) {
   // Qualquer tipo: o que sai daqui é sempre download (attachment, octet-stream, nosniff), nunca página.
   const name = fileName(data.name)
   if (!Number.isSafeInteger(data.size) || data.size < 0 || data.size > limits.maxFileMb * MB) throw error(413, `Máximo de ${limits.maxFileMb} MB por arquivo.`)
   capacity(c, data.size); fs.mkdirSync(upDir(c), { recursive: true, mode: 0o700 })
-  const id = crypto.randomBytes(16).toString('hex'), meta = { id, name, type: data.type, size: data.size, offset: 0, updatedAt: Date.now() }
+  const id = crypto.randomBytes(16).toString('hex'), meta = { id, name, type: data.type, size: data.size, offset: 0, updatedAt: Date.now(), device: /^[a-f0-9]{16}$/.test(device || '') ? device : undefined }
   fs.closeSync(fs.openSync(part(c, id), 'wx', 0o600)); atomic(upMeta(c, id), meta); touch(c)
   return { id, offset: 0, chunkSize: limits.chunkSize, size: data.size }
 }
@@ -123,11 +138,11 @@ export async function writeChunk(c, id, req) {
     const disk = fs.statfsSync(DATA); if (disk.bavail * disk.bsize < reserve + declared) throw error(507, 'Espaço livre insuficiente.')
     fs.truncateSync(part(c,id), offset)
     let bytes = 0
-    const cap = new Transform({ transform(chunk, _e, done) { bytes += chunk.length; done(bytes > declared ? error(413, 'Parte do arquivo acima do limite.') : null, chunk) } })
+    const cap = new Transform({ transform(chunk, _e, done) { bytes += chunk.length; flow.set(id, { bytes: offset + bytes, at: Date.now() }); done(bytes > declared ? error(413, 'Parte do arquivo acima do limite.') : null, chunk) } })
     try { await pipeline(req, cap, fs.createWriteStream(part(c,id), { flags: 'r+', start: offset })) }
     catch (e) { if (fs.existsSync(part(c,id))) fs.truncateSync(part(c,id), offset); throw e.status ? e : error(400, 'A conexão foi interrompida. Retome o envio.') }
     if (bytes !== declared) { fs.truncateSync(part(c,id), offset); throw error(400, 'Parte incompleta. Retome o envio.') }
-    meta.offset += bytes; meta.updatedAt = Date.now(); delete meta.chunkSize
+    meta.offset += bytes; meta.updatedAt = Date.now(); delete meta.chunkSize; flow.delete(id)
     atomic(upMeta(c,id),meta); touch(c)
     return { id, offset: meta.offset, size: meta.size, chunkSize: limits.chunkSize }
   } finally { unlock() }

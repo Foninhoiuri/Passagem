@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { audit, body, clientKey, error, guard, json, login, logout, isPublicIcon, isPublicPwaAsset, requireOwner, securityError, session } from './security.js'
-import { addText, alive, cancelUpload, cleanup, cleanupRoom, closeRoom, createRoom, finishUpload, items, limits, roomByPin, roomPin, rooms, sendFile, spaceFor, startUpload, touch, ttlMs, uploadState, validRoom, writeChunk } from './storage.js'
+import { addText, alive, cancelUpload, cleanup, cleanupRoom, closeRoom, createRoom, finishUpload, incoming, items, limits, roomByPin, roomPin, rooms, sendFile, spaceFor, startUpload, touch, ttlMs, uploadState, validRoom, writeChunk } from './storage.js'
 import {relay} from './relay.js'
 import {closeStream, feed, listStreams, nextPulls, openStream, pull, pullState, setLimit, streamThumb} from './streams.js'
 import {thumbnail} from './thumbnails.js'
@@ -56,7 +56,7 @@ async function api(req,res,url){
  if(c==='1')requireOwner(req)
  cleanupRoom(c)
  if(!alive(c))throw error(404,'Sala não encontrada ou expirada.')
- if(parts.length===1&&req.method==='GET')return json(res,200,{items:items(c),ttlHours:c==='1'?null:ttlMs/3600e3,itemTtlHours:ttlMs/3600e3,now:Date.now(),...limits,isPrivate:c==='1',pin:roomPin(c),devices:devices(req,c),streams:listStreams(c),maxNow:spaceFor(c),isAdmin:!!session(req),...(c==='1'?{sharedRooms:rooms()}:{})})
+ if(parts.length===1&&req.method==='GET')return json(res,200,{items:items(c),incoming:incoming(c,req.headers['x-passagem-device']),ttlHours:c==='1'?null:ttlMs/3600e3,itemTtlHours:ttlMs/3600e3,now:Date.now(),...limits,isPrivate:c==='1',pin:roomPin(c),devices:devices(req,c),streams:listStreams(c),maxNow:spaceFor(c),isAdmin:!!session(req),...(c==='1'?{sharedRooms:rooms()}:{})})
  if(parts.length===2&&kind==='text'&&req.method==='POST'){const {text}=await body(req,1024*1024,['text']);const item=addText(c,text);audit(req,'text-create',c);return json(res,201,item)}
  if(kind==='streams'){
   if(parts.length===2&&req.method==='POST'){const s=await openStream(req,c,await body(req,70000,['name','size','thumb','limit']));audit(req,'stream-open',c);return json(res,201,s)}
@@ -69,7 +69,7 @@ async function api(req,res,url){
   if(parts.length===5&&operation==='pulls'&&req.method==='GET')return json(res,200,pullState(req,c,id,parts[4]))
   throw error(404,'Não encontrado.')
  }
- if(parts.length===2&&kind==='uploads'&&req.method==='POST'){const data=await body(req,2048,['name','size','type']);const upload=startUpload(c,data);audit(req,'upload-start',c);return json(res,201,upload)}
+ if(parts.length===2&&kind==='uploads'&&req.method==='POST'){const data=await body(req,2048,['name','size','type']);const upload=startUpload(c,data,req.headers['x-passagem-device']);audit(req,'upload-start',c);return json(res,201,upload)}
  if(parts.length===3&&kind==='uploads'){
   if(req.method==='GET')return json(res,200,uploadState(c,id))
   if(req.method==='PATCH'){const state=await writeChunk(c,id,req);audit(req,'upload-chunk',c);return json(res,200,state)}
