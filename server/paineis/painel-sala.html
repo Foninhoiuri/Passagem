@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-visual="__VISUAL__">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passagem · Sala</title>
+<style>/*__ESTILO__*/</style>
+</head>
+<body>
+<main class="cartao" id="raiz" aria-live="polite">
+  <div class="topo"><span class="marca">Passagem</span><span class="selo">Sala</span></div>
+  <div class="convite"><div class="qr esqueleto"></div><div style="display:grid;gap:.5rem"><div class="esqueleto" style="height:3rem"></div><div class="esqueleto"></div></div></div>
+  <div class="esqueleto" style="height:3.2rem"></div>
+</main>
+<script>/*__QR__*/</script>
+<script>/*__PONTE__*/</script>
+<script>/*__COMUM__*/</script>
+<script>
+(function () {
+  const raiz = document.getElementById("raiz");
+  const ponte = criarPonte({ name: "Passagem · Sala", version: "1.0.0" });
+  let ultimo = null;
+
+  // Junta o formato do painel (structuredContent do paineis.mjs) e o formato cru da API do Passagem.
+  function normalizar(d) {
+    if (!d || typeof d !== "object") return null;
+    const s = d.sala || {};
+    const ttlHoras = Number(s.ttlItemHoras ?? d.itemTtlHours ?? 24);
+    const itens = (Array.isArray(d.itens) ? d.itens : Array.isArray(d.items) ? d.items : []).map((i) => ({
+      kind: i.kind === "text" ? "text" : "file",
+      name: i.name,
+      size: Number(i.size) || 0,
+      chars: i.chars ?? (typeof i.text === "string" ? i.text.length : null),
+      expiresAt: Number(i.expiresAt) || (Number(i.at) ? Number(i.at) + ttlHoras * 3600e3 : 0),
+    }));
+    const maiorValidade = itens.reduce((m, i) => Math.max(m, i.expiresAt || 0), 0);
+    return {
+      agora: Number(d.agora ?? d.now) || Date.now(),
+      privada: Boolean(s.privada ?? d.isPrivate),
+      pin: s.pin ?? d.pin ?? null,
+      link: s.link ?? d.link ?? null,
+      expiraEm: Number(s.expiraEm) || maiorValidade || 0,
+      ttlMs: ttlHoras * 3600e3,
+      itens,
+      limiteSalaBytes: Number(d.limiteSalaBytes ?? d.maxRoomBytes) || 8 * 1024 ** 3,
+      atualizar: d.atualizar && d.atualizar.ferramenta ? d.atualizar : null,
+      erro: d.erro || null,
+    };
+  }
+
+  function mascararLink(link) {
+    try {
+      const u = new URL(link);
+      const fim = u.pathname.replace(/\/+$/, "").slice(-4);
+      return u.host + "/••••" + fim;
+    } catch (e) { return ""; }
+  }
+
+  function desenhar(dados) {
+    relogios.clear();
+    raiz.replaceChildren();
+    if (!dados) {
+      raiz.append(el("div", { class: "vazio", texto: "Não recebi os dados da sala." }));
+      return;
+    }
+    if (dados.erro) {
+      raiz.append(el("div", { class: "topo" }, el("span", { class: "marca", texto: "Passagem" })),
+        el("div", { class: "vazio erro", texto: String(dados.erro) }));
+      return;
+    }
+    acertarRelogio(dados.agora);
+    const { itens } = dados;
+    const arquivos = itens.filter((i) => i.kind === "file");
+    const textos = itens.length - arquivos.length;
+    const bytes = arquivos.reduce((s, i) => s + i.size, 0);
+
+    raiz.append(el("div", { class: "topo" },
+      el("span", { class: "marca", texto: "Passagem" }),
+      el("span", { class: "selo" + (dados.privada ? "" : " ativo"), texto: dados.privada ? "Sala privada" : "Sala compartilhada" })));
+
+    // Convite: QR + código de 6 dígitos + validade
+    if (!dados.privada && (dados.link || dados.pin)) {
+      const blocoQr = el("div", { class: "qr", role: "img", "aria-label": "QR Code do convite da sala" });
+      const link = dados.link && linkDoPassagem(dados.link);
+      if (link) blocoQr.innerHTML = qrSvg(link, { nivel: "M", margem: 2 }); // SVG gerado aqui, só números
+      else blocoQr.append(el("div", { class: "vazio", texto: "Sem link" }));
+
+      const dica = el("div", { class: "dica", texto: "Toque no código para copiar" });
+      const pinTxt = dados.pin ? String(dados.pin).replace(/\D/g, "").slice(0, 6) : "";
+      const pin = el("button", { class: "pin", type: "button", "aria-label": "Código de acesso " + pinTxt.split("").join(" ") + ". Copiar" },
+        pinTxt.split("").map((c) => el("span", { texto: c })));
+      pin.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(pinTxt); pin.classList.add("copiado"); dica.textContent = "Código copiado"; }
+        catch (e) { dica.textContent = "Não deu para copiar aqui. O código é " + pinTxt; }
+      });
+
+      const lado = el("div", { style: "display:grid;gap:.45rem;min-width:0" },
+        el("div", { class: "rotulo", texto: "Código de acesso" }),
+        pinTxt ? pin : el("div", { class: "fraco", texto: "Sem código" }),
+        dica,
+        link ? el("div", { class: "link", texto: mascararLink(link) }) : null);
+      raiz.append(el("div", { class: "convite" }, blocoQr, lado));
+    } else if (dados.privada) {
+      raiz.append(el("div", { class: "vazio", texto: "Sala privada: entra só com a senha e não gera convite." }));
+    }
+
+    // Validade da sala
+    if (dados.expiraEm) {
+      const rest = () => dados.expiraEm - agoraServidor();
+      const a = anel(rest(), dados.ttlMs);
+      const b = el("b", { texto: formatarRestante(rest()) });
+      raiz.append(el("div", { class: "tempo" }, a, el("div", null,
+        el("div", { class: "rotulo", texto: itens.length ? "A sala fica no ar por mais" : "Sala vazia, é apagada em" }), b)));
+      relogios.add(() => { a.atualizar(rest()); b.textContent = formatarRestante(rest()); });
+    }
+
+    // Números
+    const uso = Math.min(100, (bytes / dados.limiteSalaBytes) * 100);
+    raiz.append(el("div", { class: "numeros" },
+      el("div", { class: "numero" }, el("b", { texto: String(arquivos.length) }), el("span", { class: "rotulo", texto: arquivos.length === 1 ? "arquivo" : "arquivos" })),
+      el("div", { class: "numero" }, el("b", { texto: String(textos) }), el("span", { class: "rotulo", texto: textos === 1 ? "texto" : "textos" })),
+      el("div", { class: "numero" }, el("b", { texto: formatarBytes(bytes) }),
+        el("span", { class: "rotulo", texto: "de " + formatarBytes(dados.limiteSalaBytes) }),
+        el("div", { class: "barra" }, el("i", { style: "width:" + uso.toFixed(1) + "%" })))));
+
+    // Itens (até 5, os que expiram primeiro no topo)
+    if (itens.length) {
+      const ordenados = itens.slice().sort((x, y) => (x.expiresAt || Infinity) - (y.expiresAt || Infinity));
+      const lista = el("ul", { class: "lista" });
+      for (const i of ordenados.slice(0, 5)) {
+        const rest = () => (i.expiresAt ? i.expiresAt - agoraServidor() : 0);
+        const a = i.expiresAt ? anel(rest(), dados.ttlMs, true) : null;
+        const t = el("span", { texto: i.expiresAt ? formatarRestante(rest()) : "" });
+        const nome = i.kind === "text" ? "Texto" + (i.chars != null ? " · " + i.chars + " caracteres" : "") : (i.name || "Arquivo");
+        lista.append(el("li", { class: "linha" },
+          el("span", { class: "tipo" + (i.kind === "text" ? " texto" : ""), texto: rotuloTipo(i) }),
+          el("span", { class: "nome", title: nome, texto: nome }),
+          el("span", { class: "direita" }, i.kind === "file" ? el("span", { texto: formatarBytes(i.size) }) : null, a, t)));
+        if (a) relogios.add(() => { a.atualizar(rest()); t.textContent = formatarRestante(rest()); });
+      }
+      raiz.append(lista);
+      if (itens.length > 5) raiz.append(el("div", { class: "mais", texto: "+ " + (itens.length - 5) + " itens" }));
+    } else {
+      raiz.append(el("div", { class: "vazio", texto: dados.privada ? "Nada na sala agora." : "Nada na sala ainda. Mande algo pelo QR ou pelo código." }));
+    }
+
+    // Ações (no máximo duas)
+    const acoes = el("div", { class: "acoes" });
+    const link = dados.link && linkDoPassagem(dados.link);
+    if (link) acoes.append(el("button", { class: "botao principal", type: "button", texto: "Abrir no Passagem",
+      onclick: () => ponte.abrirLink(link).catch(() => {}) }));
+    if (dados.atualizar) {
+      const b = el("button", { class: "botao", type: "button", texto: "Atualizar" });
+      b.addEventListener("click", async () => {
+        b.disabled = true; b.textContent = "Atualizando…";
+        try {
+          const r = await ponte.chamarFerramenta(dados.atualizar.ferramenta, dados.atualizar.argumentos || {});
+          if (r && r.isError) throw new Error("erro");
+          mostrar(dadosDoResultado(r));
+        } catch (e) { b.disabled = false; b.textContent = "Tentar de novo"; }
+      });
+      acoes.append(b);
+    }
+    if (acoes.childElementCount) raiz.append(acoes);
+  }
+
+  function mostrar(d) { ultimo = normalizar(d); desenhar(ultimo); }
+
+  ponte.ao("resultado", (res) => mostrar(dadosDoResultado(res)));
+  ponte.ao("contexto", (mudou) => aplicarContextoDoHost(mudou));
+  ponte.ao("cancelado", () => { if (!ultimo) raiz.replaceChildren(el("div", { class: "vazio", texto: "A consulta foi cancelada." })); });
+  ponte.conectar().then(({ contexto }) => aplicarContextoDoHost(contexto)).catch(() => {});
+})();
+</script>
+</body>
+</html>

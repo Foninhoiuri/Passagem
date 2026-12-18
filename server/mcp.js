@@ -7,7 +7,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import { audit, body, checkPin, clientKey, DATA, error, json, ORIGIN } from './security.js'
-import { addText, alive, cancelUpload, cleanupRoom, closeRoom, createRoom, finishUpload, getFile, items, limits, removeItem, roomByPin, roomPin, rooms, sendFile, startUpload, validId, validRoom, writeChunk, safeName } from './storage.js'
+import { addText, alive, cancelUpload, cleanupRoom, closeRoom, createRoom, finishUpload, getFile, items, limits, removeItem, roomByPin, roomPin, rooms, sendFile, startUpload, ttlMs, validId, validRoom, writeChunk, safeName } from './storage.js'
+import * as paineis from './paineis/paineis.js'
 
 const RESOURCE = ORIGIN + '/mcp'
 const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
@@ -169,6 +170,9 @@ function room(v, req) {
   throw new Error('Sala inválida: use 1, o código de 6 números ou o link da sala.')
 }
 const itemOf = (c, id) => { if (!validId(id)) throw new Error('Item inválido.'); const i = items(c).find(x => x.id === id); if (!i) throw new Error('Item não encontrado ou expirado.'); return i }
+// Painel da sala (structuredContent): o mesmo que o texto já diz, sem o conteúdo dos textos.
+const painelSala = (c, atualizar) => paineis.dadosSala({ codigo: c, pin: roomPin(c), itens: items(c), link: c === '1' ? null : `${ORIGIN}/${c}`, expiraEm: c === '1' ? 0 : rooms().find(r => r.code === c)?.expiresAt,
+  limiteSalaBytes: limits.maxRoomMb * MIB, ttlMs, atualizar: { ferramenta: 'passagem_ver_sala', argumentos: { sala: atualizar } } })
 const roomProp = { type: 'string', description: 'Sala: 1 (privada, padrão), código de 6 números, link ou código longo da sala compartilhada.' }
 const itemProp = { type: 'string', description: 'id do item (de passagem_ver_sala).' }
 const RO = { readOnlyHint: true, openWorldHint: false }, WR = { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, DEL = { readOnlyHint: false, destructiveHint: true, openWorldHint: false }
@@ -192,10 +196,13 @@ async function storeBuffer(c, name, type, buf) {
 const TOOLS = [
   { n: 'passagem_minhas_salas', d: 'Lista a sala privada e as salas compartilhadas que o próprio Claude criou por este conector. NÃO lista salas de outras pessoas: o Passagem não tem conta, então qualquer pessoa cria sala, e o link de cada uma é uma credencial. Para entrar numa sala que já existe, a pessoa precisa informar o código de 6 números ou o link.', a: RO, p: {}, run: async () => {
       const mine = (store.created || []).filter(c => validRoom(c) && alive(c)), now = Object.fromEntries(rooms().map(r => [r.code, r]))
-      return { privada: { sala: '1', itens: items('1').length }, criadas_pelo_claude: mine.filter(c => now[c]).map(c => ({ codigo6: now[c].pin, itens: now[c].itemCount, expira: iso(now[c].expiresAt), link: `${ORIGIN}/${c}` })) } } },
+      const privada = items('1').length, minhas = mine.filter(c => now[c]).map(c => now[c])
+      return { privada: { sala: '1', itens: privada }, criadas_pelo_claude: minhas.map(r => ({ codigo6: r.pin, itens: r.itemCount, expira: iso(r.expiresAt), link: `${ORIGIN}/${r.code}` })),
+        __painel: paineis.dadosStatus({ salas: minhas, privadaItens: privada, atualizar: { ferramenta: 'passagem_minhas_salas', argumentos: {} } }) } } },
   { n: 'passagem_ver_sala', d: 'Lista os itens (textos e arquivos) de uma sala, do mais novo ao mais antigo. Aceita o código de 6 números para entrar numa sala compartilhada.' + NOTE, a: RO, p: { sala: roomProp }, run: async ({ sala }, req) => {
       const c = room(sala, req); cleanupRoom(c); if (!alive(c)) throw new Error('Sala não encontrada ou expirada.')
-      return { sala: c === '1' ? '1' : roomPin(c), ...(c !== '1' ? { link: `${ORIGIN}/${c}` } : {}), itens: items(c).map(brief), limites: { arquivoMB: limits.maxFileMb, salaMB: limits.maxRoomMb } } } },
+      return { sala: c === '1' ? '1' : roomPin(c), ...(c !== '1' ? { link: `${ORIGIN}/${c}` } : {}), itens: items(c).map(brief), limites: { arquivoMB: limits.maxFileMb, salaMB: limits.maxRoomMb },
+        __painel: painelSala(c, c === '1' ? '1' : roomPin(c)) } } },
   { n: 'passagem_ler_texto', d: 'Lê o texto completo de um item de texto (Markdown, código ou comando).' + NOTE, a: RO, p: { sala: roomProp, item: itemProp }, req: ['item'], run: async ({ sala, item }, req) => {
       const i = itemOf(room(sala, req), item); if (i.kind !== 'text') throw new Error(`Este item é um arquivo (${i.name}); use passagem_baixar_arquivo.`)
       return { id: i.id, enviado: iso(i.at), texto: i.text } } },
@@ -203,7 +210,7 @@ const TOOLS = [
       if (typeof texto !== 'string' || !texto.trim() || texto.length > 100000) throw new Error('Texto vazio ou maior que 100.000 caracteres.')
       const c = room(sala, req); audit(req, 'mcp-text-create', c); return { enviado: brief(addText(c, texto)) } } },
   { n: 'passagem_criar_sala', d: 'Cria uma sala compartilhada. O link dá leitura, envio e exclusão a quem o tiver: só compartilhe com quem a pessoa indicar.', a: WR, p: {}, run: async (_a, req) => {
-      const c = createRoom(); store.created = [...(store.created || []).filter(x => alive(x)), c].slice(-50); save(); audit(req, 'mcp-room-create', c); return { link: `${ORIGIN}/${c}`, codigo6: roomPin(c), expira_em: 'a sala some 24 h depois que ficar sem itens' } } },
+      const c = createRoom(); store.created = [...(store.created || []).filter(x => alive(x)), c].slice(-50); save(); audit(req, 'mcp-room-create', c); return { link: `${ORIGIN}/${c}`, codigo6: roomPin(c), expira_em: 'a sala some 24 h depois que ficar sem itens', __painel: painelSala(c, roomPin(c)) } } },
   { n: 'passagem_baixar_arquivo', d: 'Baixa um arquivo de uma sala. Textos e imagens pequenos voltam aqui mesmo; qualquer tamanho vem também por um link temporário (15 min) para baixar com curl.' + NOTE, a: RO, p: { sala: roomProp, item: itemProp }, req: ['item'], run: async ({ sala, item }, req) => {
       const c = room(sala, req), i = itemOf(c, item)
       if (i.kind === 'text') return { id: i.id, texto: i.text }
@@ -227,21 +234,22 @@ const TOOLS = [
   { n: 'passagem_encerrar_sala', d: 'Encerra e apaga uma sala compartilhada com todos os itens. Irreversível: confirme com a pessoa. A sala privada não pode ser encerrada.', a: DEL, p: { sala: { type: 'string', description: 'Código de 6 números, link ou código longo.' } }, req: ['sala'], run: async ({ sala }, req) => {
       const c = room(sala, req); if (c === '1') throw new Error('A sala privada não pode ser encerrada.'); closeRoom(c); audit(req, 'mcp-room-close', c); return { encerrada: true } } },
 ]
-const schema = t => ({ name: t.n, description: t.d, annotations: t.a, inputSchema: { type: 'object', properties: t.p, ...(t.req ? { required: t.req } : {}), additionalProperties: false } })
+const schema = t => paineis.comPainel({ name: t.n, description: t.d, annotations: t.a, inputSchema: { type: 'object', properties: t.p, ...(t.req ? { required: t.req } : {}), additionalProperties: false } })
 
 async function rpc(m, req) {
   if (!m || m.jsonrpc !== '2.0' || typeof m.method !== 'string') return { jsonrpc: '2.0', id: m?.id ?? null, error: { code: -32600, message: 'Requisição inválida.' } }
   if (m.id === undefined) return null
   const ok = result => ({ jsonrpc: '2.0', id: m.id, result }), fail = (code, message) => ({ jsonrpc: '2.0', id: m.id, error: { code, message } })
-  if (m.method === 'initialize') return ok({ protocolVersion: PROTOCOLS.includes(m.params?.protocolVersion) ? m.params.protocolVersion : PROTOCOLS[0], capabilities: { tools: {} }, serverInfo: { name: 'passagem', title: 'Passagem', version: '1.0.0' }, instructions: INSTRUCTIONS })
+  if (m.method === 'initialize') return ok({ protocolVersion: PROTOCOLS.includes(m.params?.protocolVersion) ? m.params.protocolVersion : PROTOCOLS[0], capabilities: paineis.capacidades({ tools: {} }), serverInfo: { name: 'passagem', title: 'Passagem', version: '1.0.0' }, instructions: INSTRUCTIONS })
   if (m.method === 'ping') return ok({})
   if (m.method === 'tools/list') return ok({ tools: TOOLS.map(schema) })
+  if (m.method.startsWith('resources/')) { const r = paineis.recursos(m.method, m.params); if (r) return ok(r); if (r === null) return fail(-32002, 'Recurso não encontrado.') }
   if (m.method === 'tools/call') {
     const t = TOOLS.find(x => x.n === m.params?.name)
     if (!t) return fail(-32602, 'Ferramenta desconhecida.')
     try {
-      const r = await t.run(m.params.arguments || {}, req)
-      return ok({ content: r?.__content || [{ type: 'text', text: JSON.stringify(r) }] })
+      const { __painel, ...r } = (await t.run(m.params.arguments || {}, req)) || {} // __painel: dados do cartão (MCP Apps); o texto continua igual
+      return ok({ content: r.__content || [{ type: 'text', text: JSON.stringify(r) }], ...(__painel ? { structuredContent: __painel } : {}) })
     } catch (e) {
       const known = e.status || !e.code // erro nosso (com mensagem em português); com `code` é do sistema de arquivos: não vaza detalhe
       if (!known) console.error(JSON.stringify({ event: 'mcp-tool-failed', tool: t.n, code: e.code }))
