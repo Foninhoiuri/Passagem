@@ -209,3 +209,7 @@ html { background: var(--noite); }
 .sheet-body h3 { margin: .25rem 0 0; font-size: 1rem; }
 .stage-top .row { flex-wrap: wrap; row-gap: .5rem; }
 .claude-slot { margin: -.25rem 0 .5rem; align-self: flex-start; justify-self: start; }
+/* botão do gatilho na sala: laranja suave (N2), para não competir com Colar; o cheio só vive no painel */
+.claude-tonal { min-height: 2.75rem; background-color: color-mix(in srgb, var(--claude) 14%, transparent) !important; color: var(--claude) !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--claude) 55%, transparent) !important; }
+.claude-tonal:hover { background-color: color-mix(in srgb, var(--claude) 22%, transparent) !important; }
+.claude-tonal [data-icon], .claude-tonal .raios { color: var(--claude) !important; }
