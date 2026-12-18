@@ -64,12 +64,28 @@ try {
   assert.equal((await rpc('initialize', { protocolVersion: '2025-06-18' })).result.protocolVersion, '2025-06-18')
   assert.equal((await post('/mcp', { jsonrpc: '2.0', method: 'notifications/initialized' }, auth(t1.body.access_token))).status, 202)
   const names = (await rpc('tools/list')).result.tools.map(t => t.name); assert.equal(new Set(names).size, names.length); assert.ok(names.length >= 10 && names.every(n => n.length <= 64))
+  // painéis (MCP Apps): capacidade, ligação das ferramentas, recursos ui:// sem rede nem segredo
+  assert.deepEqual((await rpc('initialize', { protocolVersion: '2025-06-18' })).result.capabilities.resources, {})
+  const listed0 = (await rpc('tools/list')).result.tools, uiOf = n => listed0.find(t => t.name === n)._meta?.ui?.resourceUri
+  assert.equal(uiOf('passagem_criar_sala'), 'ui://passagem/sala-v1'); assert.equal(uiOf('passagem_ver_sala'), 'ui://passagem/sala-v1'); assert.equal(uiOf('passagem_minhas_salas'), 'ui://passagem/status-v1'); assert.equal(uiOf('passagem_ler_texto'), undefined)
+  const res = (await rpc('resources/list')).result.resources; assert.deepEqual(res.map(r => r.uri).sort(), ['ui://passagem/sala-v1', 'ui://passagem/status-v1']); assert.ok(res.every(r => r.mimeType === 'text/html;profile=mcp-app'))
+  for (const uri of ['ui://passagem/sala-v1', 'ui://passagem/status-v1']) {
+    const c = (await rpc('resources/read', { uri })).result.contents[0]
+    assert.equal(c.mimeType, 'text/html;profile=mcp-app'); assert.ok(c.text.length < 150000 && !/<script[^>]+src=|https?:\/\/(?!www\.w3\.org)[^"'\s]*\.js|fetch\(|XMLHttpRequest|WebSocket/.test(c.text), uri + ': sem script externo nem rede')
+    assert.ok(!c.text.includes(pin) && !c.text.includes(t1.body.access_token) && !c.text.includes('__'), uri + ': montado, sem senha nem token')
+    assert.equal(c._meta.ui.csp.connectDomains, undefined, 'o painel não acessa rede')
+  }
+  assert.equal((await rpc('resources/read', { uri: 'ui://passagem/outro' })).error.code, -32002)
   const tool = async (n, a = {}) => { const x = (await rpc('tools/call', { name: n, arguments: a })).result; return { erro: !!x.isError, texto: x.content[0].text, json: x.isError ? null : x.content[0].type === 'text' ? JSON.parse(x.content[0].text) : null, x } }
   assert.equal((await tool('passagem_ver_sala')).json.itens.length, 0)
   const txt = await tool('passagem_enviar_texto', { texto: 'olá do Claude' }); assert.ok(!txt.erro)
   assert.equal((await tool('passagem_ler_texto', { item: txt.json.enviado.id })).json.texto, 'olá do Claude')
   assert.ok((await tool('passagem_enviar_texto', { texto: '   ' })).erro)
-  const room = (await tool('passagem_criar_sala')).json; assert.match(room.codigo6, /^\d{6}$/); assert.ok(room.link.startsWith(s.base + '/'))
+  const created = await tool('passagem_criar_sala'), room = created.json; assert.match(room.codigo6, /^\d{6}$/); assert.ok(room.link.startsWith(s.base + '/'))
+  const sc = created.x.structuredContent; assert.equal(room.__painel, undefined, 'dados do painel fora do texto')
+  assert.equal(sc.painel, 'sala'); assert.equal(sc.sala.pin, room.codigo6); assert.equal(sc.sala.link, room.link); assert.ok(sc.sala.expiraEm > Date.now()); assert.deepEqual(sc.atualizar, { ferramenta: 'passagem_ver_sala', argumentos: { sala: room.codigo6 } })
+  const priv = (await tool('passagem_ver_sala')).x.structuredContent; assert.equal(priv.sala.privada, true); assert.equal(priv.sala.pin, null); assert.equal(priv.sala.link, null)
+  assert.equal(priv.itens[0].chars, 'olá do Claude'.length); assert.ok(!JSON.stringify(priv).includes('olá do Claude'), 'o texto não vai ao painel')
   assert.ok((await tool('passagem_ver_sala', { sala: room.codigo6 })).json.link.endsWith(room.link.split('/').pop()), 'achar a sala pelo número')
   assert.ok((await tool('passagem_ver_sala', { sala: room.link })).json, 'achar a sala pelo link')
   assert.ok((await tool('passagem_ver_sala', { sala: '000000' })).erro && (await tool('passagem_ver_sala', { sala: 'abc' })).erro)
@@ -78,6 +94,8 @@ try {
   const listed = (await tool('passagem_minhas_salas')).json
   assert.ok(listed.criadas_pelo_claude.some(x => x.codigo6 === room.codigo6), 'lista a sala que ele criou')
   assert.ok(!JSON.stringify(listed).includes(guestRoom.pin) && !JSON.stringify(listed).includes(guestRoom.code), 'não lista sala de terceiros')
+  const st = (await tool('passagem_minhas_salas')).x.structuredContent; assert.equal(st.painel, 'status'); assert.ok(st.salas.some(x => x.pin === room.codigo6)); assert.equal(st.privada.itens, 1)
+  assert.ok(!JSON.stringify(st).includes(room.link.split('/').pop()) && !JSON.stringify(st).includes(guestRoom.pin), 'status sem o código longo e sem sala de terceiros')
   assert.ok(!(await tool('passagem_ver_sala', { sala: guestRoom.pin })).erro, 'mas entra nela quando recebe o código de 6 números')
   // arquivo pequeno por base64 (passa de uma parte de 1 MB do teste) e leitura de volta
   const big = crypto.randomBytes(1572864)

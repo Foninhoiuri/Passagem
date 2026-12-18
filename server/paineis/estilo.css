@@ -1,0 +1,100 @@
+/* estilo.css: visual do Passagem (DESIGN.md e web/src/App.css do repositório público), compartilhado pelos painéis.
+   O Passagem só tem tema escuro ("noite violeta"), então o cartão usa a paleta da marca nos dois temas do Claude.
+   Com <html data-visual="claude"> o cartão passa a usar as cores do próprio Claude e mantém só os acentos da marca. */
+:root {
+  --noite: #0d0b16; --painel: #171425; --painel-2: #221d36; --linha: #39325a;
+  --violeta: #7f56d9; --lilas: #bda4ff; --faisca: #5ef2c0; --texto: #f5f2ff; --apoio: #b9b1d0; --erro: #ff9d94;
+  --display: "Unbounded Variable", "Unbounded", var(--font-sans, system-ui), sans-serif;
+  --corpo: "Onest Variable", "Onest", var(--font-sans, system-ui), sans-serif;
+  --mono: var(--font-mono, ui-monospace, monospace);
+  --fundo-cartao: var(--painel); --fundo-2: var(--painel-2); --cor-texto: var(--texto); --cor-apoio: var(--apoio);
+  --cor-linha: var(--linha); --cor-acento: var(--lilas);
+  --area-top: 0px; --area-right: 0px; --area-bottom: 0px; --area-left: 0px;
+  color-scheme: dark;
+}
+:root[data-visual="claude"] {
+  --fundo-cartao: var(--color-background-primary, light-dark(#fff, #30302e));
+  --fundo-2: var(--color-background-secondary, light-dark(#f5f4ed, #262624));
+  --cor-texto: var(--color-text-primary, light-dark(#141413, #faf9f5));
+  --cor-apoio: var(--color-text-secondary, light-dark(#3d3d3a, #c2c0b6));
+  --cor-linha: var(--color-border-tertiary, light-dark(#1f1e1d26, #dedcd126));
+  --cor-acento: var(--violeta);
+  color-scheme: light dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body {
+  font: 400 14px/1.4 var(--corpo); color: var(--cor-texto);
+  padding: var(--area-top) var(--area-right) var(--area-bottom) var(--area-left);
+  -webkit-font-smoothing: antialiased;
+}
+.cartao {
+  container-type: inline-size;
+  background: var(--fundo-cartao); border-radius: 1.1rem; padding: 1rem;
+  box-shadow: inset 0 0 0 1px rgb(189 164 255 / .14), inset 0 1px 0 rgb(255 255 255 / .06);
+  display: grid; gap: .9rem;
+}
+.topo { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.marca { font: 600 15px/1 var(--display); letter-spacing: .01em; }
+.selo { margin-left: auto; padding: .22rem .55rem; border-radius: .45rem; font-size: 12px; font-weight: 600;
+  background: var(--fundo-2); color: var(--cor-apoio); white-space: nowrap; }
+.selo.ativo { background: var(--violeta); color: #fff; }
+.ponto { width: .55rem; height: .55rem; border-radius: 50%; background: var(--faisca); box-shadow: 0 0 0 4px rgb(94 242 192 / .15); flex: none; }
+.ponto.off { background: var(--erro); box-shadow: 0 0 0 4px rgb(255 157 148 / .15); }
+.rotulo { font-size: 12px; color: var(--cor-apoio); }
+.fraco { color: var(--cor-apoio); }
+
+/* Sala: QR + código */
+.convite { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: 1rem; align-items: center; }
+@container (max-width: 400px) { .convite { grid-template-columns: 1fr; justify-items: center; text-align: center; } }
+.qr { width: 9.5rem; aspect-ratio: 1; background: #fff; border-radius: 1rem; padding: .35rem; }
+.qr svg { display: block; width: 100%; height: 100%; }
+.pin { display: grid; grid-template-columns: repeat(6, minmax(0, 2.4rem)); gap: .35rem; margin: .3rem 0 .15rem; cursor: copy; border: 0; padding: 0; background: none; color: inherit; }
+.pin span { display: grid; place-items: center; height: 3rem; border-radius: .6rem; background: var(--fundo-2);
+  box-shadow: inset 0 0 0 1.5px var(--cor-linha); font: 700 1.45rem/1 var(--display); }
+.pin.copiado span { box-shadow: inset 0 0 0 2px var(--faisca); }
+.dica { font-size: 12px; color: var(--cor-apoio); min-height: 1.1em; }
+.link { font: 12px/1.3 var(--mono); color: var(--cor-apoio); overflow-wrap: anywhere; }
+
+/* Tempo */
+.tempo { display: flex; align-items: center; gap: .6rem; }
+.anel { position: relative; width: 2.6rem; height: 2.6rem; flex: none; }
+.anel svg { position: absolute; inset: 0; rotate: -90deg; }
+.anel circle { fill: none; stroke: var(--cor-linha); stroke-width: 3; }
+.anel circle + circle { stroke: var(--cor-acento); stroke-linecap: round; transition: stroke-dasharray 1s linear; }
+.anel.pequeno { width: 1.6rem; height: 1.6rem; }
+.anel.fim circle + circle { stroke: var(--erro); }
+.tempo b { font: 600 15px/1.2 var(--display); }
+
+/* Números */
+.numeros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.numero { background: var(--fundo-2); border-radius: .8rem; padding: .6rem .7rem; min-width: 0; }
+.numero b { display: block; font: 600 18px/1.2 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.barra { height: .35rem; border-radius: 9px; background: var(--cor-linha); overflow: hidden; margin-top: .4rem; }
+.barra i { display: block; height: 100%; background: var(--violeta); border-radius: inherit; }
+
+/* Lista de itens / salas */
+.lista { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.linha { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .6rem;
+  padding: .5rem .6rem; border-radius: .8rem; background: var(--fundo-2); }
+.tipo { padding: .2rem .45rem; border-radius: .45rem; background: var(--violeta); color: #fff; font: 700 10.5px/1 var(--corpo); letter-spacing: .04em; }
+.tipo.texto { background: var(--cor-linha); color: var(--cor-texto); }
+.nome { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.direita { display: flex; align-items: center; gap: .4rem; font-size: 12px; color: var(--cor-apoio); white-space: nowrap; }
+.vazio { padding: .8rem; border-radius: .8rem; background: var(--fundo-2); color: var(--cor-apoio); text-align: center; }
+.mais { font-size: 12px; color: var(--cor-apoio); padding-left: .2rem; }
+
+/* Ações (no máximo duas, embaixo) */
+.acoes { display: flex; gap: .5rem; flex-wrap: wrap; }
+.botao { min-height: 44px; padding: 0 1rem; border: 0; border-radius: .8rem; font: 600 14px/1 var(--corpo); cursor: pointer;
+  background: var(--fundo-2); color: var(--cor-texto); }
+.botao.principal { background: var(--violeta); color: #fff; }
+.botao:disabled { opacity: .55; cursor: default; }
+.botao:active { scale: .97; }
+button:focus-visible { outline: 2px solid var(--lilas); outline-offset: 3px; }
+
+/* Esqueleto enquanto não chega o resultado */
+.esqueleto { background: var(--fundo-2); border-radius: .8rem; min-height: 1.2rem; animation: pulso 1.4s ease-in-out infinite; }
+@keyframes pulso { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .esqueleto { animation: none; } .anel circle + circle { transition: none; } }
+.erro { color: var(--erro); }

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-visual="__VISUAL__">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passagem · Status</title>
+<style>/*__ESTILO__*/</style>
+</head>
+<body>
+<main class="cartao" id="raiz" aria-live="polite">
+  <div class="topo"><span class="marca">Passagem</span><span class="selo">Status</span></div>
+  <div class="numeros"><div class="esqueleto" style="height:3.6rem"></div><div class="esqueleto" style="height:3.6rem"></div><div class="esqueleto" style="height:3.6rem"></div></div>
+  <div class="esqueleto" style="height:2.6rem"></div>
+</main>
+<script>/*__PONTE__*/</script>
+<script>/*__COMUM__*/</script>
+<script>
+(function () {
+  const raiz = document.getElementById("raiz");
+  const ponte = criarPonte({ name: "Passagem · Status", version: "1.0.0" });
+
+  // Formato do painel (paineis.mjs) ou formato cru da API (sharedRooms/rooms com pin, itemCount, expiresAt).
+  function normalizar(d) {
+    if (!d || typeof d !== "object") return null;
+    const cruas = Array.isArray(d.salas) ? d.salas : Array.isArray(d.sharedRooms) ? d.sharedRooms : Array.isArray(d.rooms) ? d.rooms : [];
+    return {
+      agora: Number(d.agora ?? d.now) || Date.now(),
+      noAr: d.servidor ? d.servidor.noAr !== false : true,
+      versao: d.servidor && d.servidor.versao ? String(d.servidor.versao).slice(0, 7) : null,
+      link: d.link || null,
+      salas: cruas.map((s) => ({ pin: s.pin ?? null, itens: Number(s.itens ?? s.itemCount) || 0, expiraEm: Number(s.expiraEm ?? s.expiresAt) || 0 })),
+      privadaItens: d.privada ? Number(d.privada.itens) || 0 : null,
+      usoBytes: d.uso ? Number(d.uso.bytes) || 0 : null,
+      limiteBytes: d.uso ? Number(d.uso.limiteBytes) || 12 * 1024 ** 3 : 12 * 1024 ** 3,
+      atualizar: d.atualizar && d.atualizar.ferramenta ? d.atualizar : null,
+      erro: d.erro || null,
+    };
+  }
+
+  const pinBonito = (p) => { const s = String(p || "").replace(/\D/g, ""); return s.length === 6 ? s.slice(0, 3) + " " + s.slice(3) : s; };
+
+  function desenhar(d) {
+    relogios.clear();
+    raiz.replaceChildren();
+    if (!d) { raiz.append(el("div", { class: "vazio", texto: "Não recebi o status do Passagem." })); return; }
+    acertarRelogio(d.agora);
+    raiz.append(el("div", { class: "topo" },
+      el("span", { class: "ponto" + (d.noAr && !d.erro ? "" : " off") }),
+      el("span", { class: "marca", texto: "Passagem" }),
+      el("span", { class: "selo", texto: d.erro ? "Fora do ar" : d.noAr ? "No ar" + (d.versao ? " · " + d.versao : "") : "Fora do ar" })));
+    if (d.erro) { raiz.append(el("div", { class: "vazio erro", texto: String(d.erro) })); return; }
+
+    const totalItens = d.salas.reduce((s, x) => s + x.itens, 0) + (d.privadaItens || 0);
+    const numeros = [
+      el("div", { class: "numero" }, el("b", { texto: String(d.salas.length) }), el("span", { class: "rotulo", texto: d.salas.length === 1 ? "sala compartilhada" : "salas compartilhadas" })),
+      el("div", { class: "numero" }, el("b", { texto: String(totalItens) }), el("span", { class: "rotulo", texto: totalItens === 1 ? "item no ar" : "itens no ar" })),
+    ];
+    if (d.usoBytes != null) {
+      const p = Math.min(100, (d.usoBytes / d.limiteBytes) * 100);
+      numeros.push(el("div", { class: "numero" }, el("b", { texto: formatarBytes(d.usoBytes) }),
+        el("span", { class: "rotulo", texto: "de " + formatarBytes(d.limiteBytes) }),
+        el("div", { class: "barra" }, el("i", { style: "width:" + p.toFixed(1) + "%" }))));
+    } else if (d.privadaItens != null) {
+      numeros.push(el("div", { class: "numero" }, el("b", { texto: String(d.privadaItens) }), el("span", { class: "rotulo", texto: "na sala privada" })));
+    }
+    raiz.append(el("div", { class: "numeros" }, numeros));
+
+    if (d.salas.length) {
+      const lista = el("ul", { class: "lista" });
+      const ordenadas = d.salas.slice().sort((a, b) => (a.expiraEm || Infinity) - (b.expiraEm || Infinity));
+      for (const s of ordenadas.slice(0, 5)) {
+        const rest = () => s.expiraEm - agoraServidor();
+        const t = el("span", { texto: s.expiraEm ? formatarRestante(rest()) : "" });
+        const a = s.expiraEm ? anel(rest(), 24 * 3600e3, true) : null;
+        lista.append(el("li", { class: "linha" },
+          el("span", { class: "tipo", texto: "SALA" }),
+          el("span", { class: "nome", texto: (s.pin ? "Código " + pinBonito(s.pin) : "Sala") + " · " + s.itens + (s.itens === 1 ? " item" : " itens") }),
+          el("span", { class: "direita" }, a, t)));
+        if (a) relogios.add(() => { a.atualizar(rest()); t.textContent = formatarRestante(rest()); });
+      }
+      raiz.append(lista);
+      if (d.salas.length > 5) raiz.append(el("div", { class: "mais", texto: "+ " + (d.salas.length - 5) + " salas" }));
+    } else {
+      raiz.append(el("div", { class: "vazio", texto: "Nenhuma sala compartilhada aberta." }));
+    }
+
+    const acoes = el("div", { class: "acoes" });
+    const link = d.link && linkDoPassagem(d.link);
+    if (link) acoes.append(el("button", { class: "botao principal", type: "button", texto: "Abrir o Passagem", onclick: () => ponte.abrirLink(link).catch(() => {}) }));
+    if (d.atualizar) {
+      const b = el("button", { class: "botao", type: "button", texto: "Atualizar" });
+      b.addEventListener("click", async () => {
+        b.disabled = true; b.textContent = "Atualizando…";
+        try {
+          const r = await ponte.chamarFerramenta(d.atualizar.ferramenta, d.atualizar.argumentos || {});
+          if (r && r.isError) throw new Error("erro");
+          desenhar(normalizar(dadosDoResultado(r)));
+        } catch (e) { b.disabled = false; b.textContent = "Tentar de novo"; }
+      });
+      acoes.append(b);
+    }
+    if (acoes.childElementCount) raiz.append(acoes);
+  }
+
+  ponte.ao("resultado", (res) => desenhar(normalizar(dadosDoResultado(res))));
+  ponte.ao("contexto", (mudou) => aplicarContextoDoHost(mudou));
+  ponte.conectar().then(({ contexto }) => aplicarContextoDoHost(contexto)).catch(() => {});
+})();
+</script>
+</body>
+</html>
