@@ -7,6 +7,7 @@ import { AnimatedListItem } from '@/components/acervo/animated-list-item'
 import { BorderBeam } from '@/components/acervo/border-beam'
 import { Confetti, type ConfettiRef } from '@/components/acervo/confetti'
 import { Composer } from '@/components/Composer'
+import { ConectarClaude, Raios } from '@/components/ConectarClaude'
 import { Numero } from '@/components/kit/numero'
 import { fmtSize, ItemCard, itemKind, itemTitle, type Item } from '@/components/ItemCard'
 import { Protege } from '@/components/Previa'
@@ -48,6 +49,7 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
   const [composing, setComposing] = useState(false)
   const [showQr, setShowQr] = useState(false)
   const [copied, setCopied] = useState('')
+  const [claude, setClaude] = useState(false)
   const [busy, setBusy] = useState('')
   const [confirm, setConfirm] = useState<{ kind: 'item'; item: Item } | { kind: 'room'; code: string } | null>(null)
   const [arrived, setArrived] = useState(0)
@@ -205,7 +207,7 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
     <div className="room">
       <section className="stage" aria-label="Sala">
         {room.isPrivate
-          ? <div className="stage-top"><h2>Sua sala privada</h2><div className="row"><button type="button" className="round" aria-label="Entrar em outra sala" title="Entrar em outra sala" onClick={() => go('')}><LogIn01 /></button><Button size="md" color="secondary" isLoading={busy === 'create'} onClick={() => void create()}>Nova sala</Button><Button size="md" color="tertiary" onClick={() => void logout()}>Sair</Button></div></div>
+          ? <div className="stage-top"><h2>Sua sala privada</h2><div className="row"><button type="button" className="round" aria-label="Entrar em outra sala" title="Entrar em outra sala" onClick={() => go('')}><LogIn01 /></button><button type="button" className="claude-btn claude-btn-sm" onClick={() => setClaude(true)}><Raios size={18} />Conectar Claude</button><Button size="md" color="secondary" isLoading={busy === 'create'} onClick={() => void create()}>Nova sala</Button><Button size="md" color="tertiary" onClick={() => void logout()}>Sair</Button></div></div>
           : <div className="stage-top">
             {room.pin ? <button type="button" className="pin" onClick={() => void flash('pin', room.pin!)} aria-label={`Código ${room.pin.split('').join(' ')}. Copiar`}><span>{fmtPin(room.pin)}</span><small>{copied === 'pin' ? 'Código copiado' : `Digite em ${location.host}`}</small></button> : <h2>Sala compartilhada</h2>}
             <div className="row"><button type="button" className="round" aria-label="Entrar em outra sala" title="Entrar em outra sala" onClick={() => go('')}><LogIn01 /></button><button type="button" className="round" aria-label="Mostrar QR code" aria-expanded={showQr} onClick={() => setShowQr(s => !s)}><QrCode02 /></button><button type="button" className="round" aria-label="Compartilhar link" onClick={() => void share()}>{copied === 'link' ? <Check /> : 'share' in navigator ? <Share07 /> : <Link01 />}</button></div>
@@ -242,6 +244,7 @@ export function RoomView({ code, go, initial, onLogout }: { code: string; go: (c
       </section>
     </div>
     <Viewer code={code} item={viewing && room.items.some(i => i.id === viewing.id) ? viewing : null} copied={copied === viewing?.id} onCopy={t => { if (viewing) void flash(viewing.id, t) }} onClose={() => setViewing(null)} />
+    <ConectarClaude isOpen={claude} onClose={() => setClaude(false)} />
     <Composer isOpen={composing} onClose={() => setComposing(false)} onSend={sendText} onDraft={setDraft} />
     <StreamConfig stream={room.streams.find(s => s.id === config) || null} onClose={() => setConfig('')} onSave={async n => { await live.setLimit(config, n); await load() }} />
     <ModalOverlay isOpen={big.length > 0} onOpenChange={o => { if (!o) setBig([]) }} isDismissable className="overlay"><Modal className="dialog"><Dialog aria-labelledby="big-title" className="sheet-body">
