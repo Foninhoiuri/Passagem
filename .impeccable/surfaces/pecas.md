@@ -24,8 +24,9 @@ novo:ConectarClaude=o acervo não tem peça que copie um endereço para colar em
 novo:Previa=conteúdo de vídeo, áudio, planilha, Office e ZIP lido no navegador, sem biblioteca
 
 HIERARQUIA:
-- N1: o botão laranja Conectar Claude na sala privada e, aberto, a ação principal do painel
-- N2: o endereço do conector copiável e onde colar
-- N3: o comando do Claude Code, recolhido
+- N1 da sala: Colar (a tarefa da sala é passar itens). O botão laranja Conectar Claude é N2, com cor própria pedida pelo dono
+- N1 do painel aberto: a ação principal (Abrir no Claude Code no PC, conectores no celular)
+- N2 do painel: o endereço do conector copiável e onde colar
+- N3: o comando e os pré-requisitos, em Mais detalhes, recolhido
 - Ação: abrir o Claude (Claude Code no PC, conectores no celular)
 - Fora: como o login funciona mora em docs/conector-claude-mcp.md

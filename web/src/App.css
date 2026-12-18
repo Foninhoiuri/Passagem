@@ -186,14 +186,23 @@ html { background: var(--noite); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; scroll-behavior: auto !important; } }
 
-/* laranja do Claude no botão da casa: mesma forma, relevo e tamanho; só a cor muda (clara e limpa) */
-.claude-orange { background-color: #e8a285 !important; color: #2a1409 !important; box-shadow: 0 1px 2px rgb(0 0 0 / .25), inset 0 -2px 0 rgb(0 0 0 / .1) !important; }
-.claude-orange:hover { background-color: #efb199 !important; }
-.claude-orange [data-icon], .claude-orange .raios { color: #8a3f1f !important; }
+:root { --claude: #e8a285; --claude-hover: #efb199; --claude-sobre: #2a1409; --claude-icone: #8a3f1f; }
+/* laranja do Claude no botão da casa: mesma forma e relevo; só a cor muda. !important porque a cor da casa vem de classe utilitária. */
+.claude-orange { background-color: var(--claude) !important; color: var(--claude-sobre) !important; min-height: 2.75rem; box-shadow: 0 1px 2px rgb(0 0 0 / .25), inset 0 -2px 0 rgb(0 0 0 / .1) !important; }
+.claude-orange:hover { background-color: var(--claude-hover) !important; }
+.claude-orange [data-icon], .claude-orange .raios { color: var(--claude-icone) !important; }
 .claude-orange::before { border-color: rgb(255 255 255 / .45) !important; }
-.claude-title { display: flex; align-items: center; gap: .5rem; } .claude-title .raios { color: #e8a285; }
-.claude-hint { margin: 0; color: var(--apoio); font-size: .88rem; }
-.claude-more summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; color: var(--apoio); font-size: .9rem; } .claude-more[open] summary { margin-bottom: .25rem; }
+.claude-title { display: flex; align-items: center; gap: .5rem; } .claude-title .raios { color: var(--claude); }
+.claude-group { display: flex; flex-direction: column; gap: .375rem; }
+.sheet-body:has(.claude-title) { gap: 1.25rem; }
+.claude-hint { margin: 0; color: var(--apoio); font-size: .875rem; }
+.claude-more { display: flex; flex-direction: column; gap: .375rem; }
+.claude-more summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; gap: .375rem; color: var(--apoio); font-size: .875rem; list-style: none; }
+.claude-more summary::-webkit-details-marker { display: none; }
+.claude-more summary::before { content: ''; width: .45rem; height: .45rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+.claude-more[open] summary::before { transform: rotate(45deg); }
+.claude-more summary:focus-visible { outline: 2px solid var(--lilas, #bda4ff); outline-offset: 2px; border-radius: .4rem; }
+@media (prefers-reduced-motion: reduce) { .claude-more summary::before { transition: none; } }
 .claude-copy { display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 2.9rem; padding: .5rem .8rem; border-radius: 1.1rem; background: var(--painel-2); color: var(--texto); text-align: left; cursor: pointer; border: 0; }
 .claude-copy svg { flex: none; width: 20px; height: 20px; } .claude-copy code { font: .85rem/1.35 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
 .claude-link { color: var(--lilas, #bda4ff); min-height: 2.75rem; display: inline-flex; align-items: center; }

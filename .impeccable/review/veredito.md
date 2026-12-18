@@ -1,9 +1,12 @@
 APROVADO
 
-Revisão independente da 0.4.1, 01/12/2026 (resumo fiel): sem bloqueador. Contagem conferida em 4.000 jogos aleatórios contra gabarito byte a byte, nenhuma cópia acima do limite; integridade em 127 downloads com 153 quedas. Segurança, travamento de aba e corrupção passaram nas rodadas anteriores.
-Melhorias, nenhuma segura a publicação:
-M1. A junção acima de 2.000 trechos conta demais: juntar pelo menor e somar o descartado em s.lost.
-M2. Queda no último 1% (até 64 KB) com recomeço do zero é recusada: aceitar um recomeço de quem ainda tem a vaga.
-M3. Quem já tem a vaga baixa de novo depois de cheio: não zerar ranges quando full(s).
-M4. Pedidos simultâneos do mesmo link com limite 1: só faixas que não se sobrepõem.
-M5. Quase inteiro não conta; se quiser fechar, teto de bytes por streaming.
+Pontos da reprovação anterior, conferidos nas capturas e no código:
+- Botão da sala: 44 px no desktop (y 178-222) e 44 px no celular (88 px a 2x). Resolvido.
+- Summary: "Mais detalhes" tem chevron que gira ao abrir, foco visível e alvo de 44 px. Resolvido.
+- Texto do painel: um aviso, uma dica por ação, endereço copiável; a explicação de login saiu do painel (vai para Mais detalhes, só no PC). Resolvido.
+- Contrato: N1 da sala é Colar, o laranja é N2; o painel tem N1/N2/N3/Ação/Fora coerentes com a tela. Resolvido.
+- Hex crus: cores do Claude viraram variáveis --claude*; sobram só fallbacks de var(--lilas, #bda4ff). !important aceito, comentado e restrito a .claude-orange.
+
+Sem regressão material. Observações opcionais, não bloqueiam:
+- No olho semicerrado, o pêssego de "Conectar Claude" pesa mais que o roxo de "Colar" na sala (desktop). É a cor pedida pelo dono; se quiser N1 mais claro, reduzir a saturação do botão da sala, sem mexer no painel.
+- CSS morto em App.css: .claude-link (sem uso no componente); conferir .claude-slot.
