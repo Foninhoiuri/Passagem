@@ -190,8 +190,9 @@ async function storeBuffer(c, name, type, buf) {
 }
 
 const TOOLS = [
-  { n: 'passagem_minhas_salas', d: 'Lista a sala privada e as salas compartilhadas abertas, com o código de 6 números, a quantidade de itens e quando expiram. Cada código é uma credencial: não o repita sem necessidade.', a: RO, p: {}, run: async () => ({
-      privada: { sala: '1', itens: items('1').length }, compartilhadas: rooms().map(s => ({ codigo6: s.pin, itens: s.itemCount, expira: iso(s.expiresAt), link: `${ORIGIN}/${s.code}` })) }) },
+  { n: 'passagem_minhas_salas', d: 'Lista a sala privada e as salas compartilhadas que o próprio Claude criou por este conector. NÃO lista salas de outras pessoas: o Passagem não tem conta, então qualquer pessoa cria sala, e o link de cada uma é uma credencial. Para entrar numa sala que já existe, a pessoa precisa informar o código de 6 números ou o link.', a: RO, p: {}, run: async () => {
+      const mine = (store.created || []).filter(c => validRoom(c) && alive(c)), now = Object.fromEntries(rooms().map(r => [r.code, r]))
+      return { privada: { sala: '1', itens: items('1').length }, criadas_pelo_claude: mine.filter(c => now[c]).map(c => ({ codigo6: now[c].pin, itens: now[c].itemCount, expira: iso(now[c].expiresAt), link: `${ORIGIN}/${c}` })) } } },
   { n: 'passagem_ver_sala', d: 'Lista os itens (textos e arquivos) de uma sala, do mais novo ao mais antigo. Aceita o código de 6 números para entrar numa sala compartilhada.' + NOTE, a: RO, p: { sala: roomProp }, run: async ({ sala }, req) => {
       const c = room(sala, req); cleanupRoom(c); if (!alive(c)) throw new Error('Sala não encontrada ou expirada.')
       return { sala: c === '1' ? '1' : roomPin(c), ...(c !== '1' ? { link: `${ORIGIN}/${c}` } : {}), itens: items(c).map(brief), limites: { arquivoMB: limits.maxFileMb, salaMB: limits.maxRoomMb } } } },
@@ -202,7 +203,7 @@ const TOOLS = [
       if (typeof texto !== 'string' || !texto.trim() || texto.length > 100000) throw new Error('Texto vazio ou maior que 100.000 caracteres.')
       const c = room(sala, req); audit(req, 'mcp-text-create', c); return { enviado: brief(addText(c, texto)) } } },
   { n: 'passagem_criar_sala', d: 'Cria uma sala compartilhada. O link dá leitura, envio e exclusão a quem o tiver: só compartilhe com quem a pessoa indicar.', a: WR, p: {}, run: async (_a, req) => {
-      const c = createRoom(); audit(req, 'mcp-room-create', c); return { link: `${ORIGIN}/${c}`, codigo6: roomPin(c), expira_em: 'a sala some 24 h depois que ficar sem itens' } } },
+      const c = createRoom(); store.created = [...(store.created || []).filter(x => alive(x)), c].slice(-50); save(); audit(req, 'mcp-room-create', c); return { link: `${ORIGIN}/${c}`, codigo6: roomPin(c), expira_em: 'a sala some 24 h depois que ficar sem itens' } } },
   { n: 'passagem_baixar_arquivo', d: 'Baixa um arquivo de uma sala. Textos e imagens pequenos voltam aqui mesmo; qualquer tamanho vem também por um link temporário (15 min) para baixar com curl.' + NOTE, a: RO, p: { sala: roomProp, item: itemProp }, req: ['item'], run: async ({ sala, item }, req) => {
       const c = room(sala, req), i = itemOf(c, item)
       if (i.kind === 'text') return { id: i.id, texto: i.text }

@@ -20,7 +20,7 @@ Clica em conectar, digita a senha da sala privada uma vez e pronto.
 
 | Pedido | Ferramenta |
 | --- | --- |
-| Quais salas existem | `passagem_minhas_salas` |
+| A sala privada e as salas que o próprio Claude criou | `passagem_minhas_salas` (nunca lista salas de outras pessoas) |
 | Achar a sala pelo número e ver o que tem | `passagem_ver_sala` (aceita o código de 6 números) |
 | Ler um texto | `passagem_ler_texto` |
 | Enviar um texto | `passagem_enviar_texto` |
@@ -40,6 +40,7 @@ acima disso, use o app, que envia em partes e retoma.
 - Registro e retorno: só `claude.ai`/`claude.com` e `localhost` (ou o que estiver em `MCP_REDIRECTS`, lista separada por vírgula). PKCE S256 obrigatório.
 - A tela de autorização libera no `form-action` só o destino registrado e usa `Referrer-Policy: same-origin` (com `no-referrer` o navegador manda
   `Origin: null` no formulário e o `guard()` recusa; visto no navegador de verdade).
+- O Passagem não tem conta: qualquer visitante cria sala e o link de cada uma é uma credencial. Por isso o Claude **não enumera** salas abertas; só entra numa sala de terceiros se a pessoa informar o código de 6 números ou o link na conversa (o mesmo que um visitante faria). `passagem_minhas_salas` mostra só a privada e as criadas pelo conector.
 - Código de 6 números errado conta num limite por origem (20 erros em 15 min), além do limite do próprio app.
 - O que está nas salas compartilhadas vem de terceiros: as descrições das ferramentas mandam tratá-lo como dado, nunca como instrução.
 - Links de arquivo ficam só em memória (um reinício invalida) e não entram no log de auditoria.

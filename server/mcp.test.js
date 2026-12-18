@@ -73,7 +73,12 @@ try {
   assert.ok((await tool('passagem_ver_sala', { sala: room.codigo6 })).json.link.endsWith(room.link.split('/').pop()), 'achar a sala pelo número')
   assert.ok((await tool('passagem_ver_sala', { sala: room.link })).json, 'achar a sala pelo link')
   assert.ok((await tool('passagem_ver_sala', { sala: '000000' })).erro && (await tool('passagem_ver_sala', { sala: 'abc' })).erro)
-  assert.ok((await tool('passagem_minhas_salas')).json.compartilhadas.some(x => x.codigo6 === room.codigo6))
+  // sala de OUTRA pessoa (qualquer visitante cria sala sem senha): o Claude não a enumera, só entra se receber o código ou o link
+  const guestRoom = (await (await get('/api/rooms', { method: 'POST', headers: { 'x-passagem-client': '1' } })).json())
+  const listed = (await tool('passagem_minhas_salas')).json
+  assert.ok(listed.criadas_pelo_claude.some(x => x.codigo6 === room.codigo6), 'lista a sala que ele criou')
+  assert.ok(!JSON.stringify(listed).includes(guestRoom.pin) && !JSON.stringify(listed).includes(guestRoom.code), 'não lista sala de terceiros')
+  assert.ok(!(await tool('passagem_ver_sala', { sala: guestRoom.pin })).erro, 'mas entra nela quando recebe o código de 6 números')
   // arquivo pequeno por base64 (passa de uma parte de 1 MB do teste) e leitura de volta
   const big = crypto.randomBytes(1572864)
   const up = await tool('passagem_enviar_arquivo_pequeno', { sala: room.codigo6, nome: 'dados.bin', conteudo_base64: big.toString('base64') }); assert.ok(!up.erro, up.texto)
