@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { audit, body, clientKey, error, guard, json, login, logout, isPublicIcon, isPublicPwaAsset, requireOwner, securityError, session } from './security.js'
 import { addText, alive, cancelUpload, cleanup, cleanupRoom, closeRoom, createRoom, finishUpload, incoming, items, limits, roomByPin, roomPin, rooms, sendFile, spaceFor, startUpload, touch, ttlMs, uploadState, validRoom, writeChunk } from './storage.js'
 import {relay} from './relay.js'
+import {mcp} from './mcp.js'
 import {closeStream, feed, listStreams, nextPulls, openStream, pull, pullState, setLimit, streamThumb} from './streams.js'
 import {thumbnail} from './thumbnails.js'
 import {documentPreview} from './previews.js'
@@ -125,6 +126,7 @@ http.createServer({requestTimeout:120000,headersTimeout:15000,maxHeaderSize:1638
   if(url.pathname==='/health'&&req.method==='GET')return json(res,200,{ok:true})
   if(url.pathname==='/version'&&req.method==='GET')return json(res,200,{version:VERSION})
   if(url.pathname.startsWith('/api/'))return api(req,res,url)
+  if(await mcp(req,res,url))return
   return staticFile(req,res,url)
  })().catch(e=>securityError(req,res,e))
 }).listen(PORT,()=>console.log(`Passagem em :${PORT}`))

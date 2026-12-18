@@ -121,30 +121,37 @@ export function guard(req, res, url) {
 }
 const loginPending = new Map()
 let accountPending = 0
-export async function login(req, res) {
+// Confere a senha com os limites do login (por origem e da conta, contando tentativas simultâneas). Não abre sessão: quem chama decide o que fazer.
+// O conector do Claude (mcp.js) usa esta mesma conferência, então errar a senha por lá também trava o login.
+export async function checkPin(req, supplied) {
   const key = clientKey(req), client = recent(key), account = recent('account')
   if (client.length + (loginPending.get(key) || 0) >= MAX_FAILURES || account.length + accountPending >= ACCOUNT_MAX) {
     const oldest = (client.length >= MAX_FAILURES ? client[0] : account[0]) || Date.now()
-    const retry = Math.max(1, Math.ceil((oldest + WINDOW - Date.now()) / 1000))
-    audit(req, 'login', '', 'blocked'); return json(res, 429, { erro: 'Limite de tentativas atingido. Aguarde antes de tentar novamente.', retryAfter: retry }, { 'Retry-After': String(retry) })
+    return { blocked: true, retry: Math.max(1, Math.ceil((oldest + WINDOW - Date.now()) / 1000)) }
   }
   loginPending.set(key, (loginPending.get(key) || 0) + 1); accountPending++
   try {
+    const candidate = typeof supplied === 'string' && supplied.length <= 128 ? supplied : ''
+    const actual = await scrypt(candidate, salt, 32)
+    if (!crypto.timingSafeEqual(expected, actual)) {
+      failures[key] = [...recent(key), Date.now()]; failures.account = [...recent('account'), Date.now()]; saveFailures()
+      return { ok: false, remaining: Math.max(0, MAX_FAILURES - failures[key].length) }
+    }
+    failures[key] = []; saveFailures()
+    return { ok: true }
+  } finally { const n = (loginPending.get(key) || 1) - 1; if(n)loginPending.set(key,n);else loginPending.delete(key); accountPending-- }
+}
+export async function login(req, res) {
   const { pin: supplied } = await body(req, 1024, ['pin'])
-  const candidate = typeof supplied === 'string' && supplied.length <= 128 ? supplied : ''
-  const actual = await scrypt(candidate, salt, 32)
-  if (!crypto.timingSafeEqual(expected, actual)) {
-    failures[key] = [...recent(key), Date.now()]; failures.account = [...recent('account'), Date.now()]; saveFailures(); audit(req, 'login', '', 'denied')
-    return json(res, 401, { erro: 'Senha incorreta.', attemptsRemaining: Math.max(0, MAX_FAILURES - failures[key].length) })
-  }
-  failures[key] = []; saveFailures()
+  const r = await checkPin(req, supplied)
+  if (r.blocked) { audit(req, 'login', '', 'blocked'); return json(res, 429, { erro: 'Limite de tentativas atingido. Aguarde antes de tentar novamente.', retryAfter: r.retry }, { 'Retry-After': String(r.retry) }) }
+  if (!r.ok) { audit(req, 'login', '', 'denied'); return json(res, 401, { erro: 'Senha incorreta.', attemptsRemaining: r.remaining }) }
   for (const [k, value] of sessions) if (value.expires < Date.now()) sessions.delete(k)
   if (sessions.size >= 20) sessions.delete(sessions.keys().next().value)
   const token = crypto.randomBytes(32).toString('hex'), csrf = crypto.randomBytes(32).toString('hex')
   sessions.set(sha(token), { csrf, expires: Date.now() + SESSION_MS })
   audit(req, 'login', '', 'ok')
   return json(res, 200, { isAdmin: true, csrfToken: csrf }, { 'Set-Cookie': cookie(token, Math.floor(SESSION_MS / 1000)) })
-  } finally { const n = (loginPending.get(key) || 1) - 1; if(n)loginPending.set(key,n);else loginPending.delete(key); accountPending-- }
 }
 export function logout(req, res) { const s = requireOwner(req); audit(req, 'logout'); sessions.delete(s.key); return json(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) }) }
 export function securityError(req, res, e) {
