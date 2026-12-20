@@ -41,7 +41,7 @@ export function recursos(metodo, params) {
 // Dados da sala. codigo "1" é a privada: sem código de 6 números, sem link e sem QR.
 export function dadosSala({ codigo, pin = null, itens = [], expiraEm = 0, link = null, limiteSalaBytes, ttlMs, atualizar = null }) {
   const privada = codigo === '1'
-  const lista = itens.map(i => ({ kind: i.kind === 'text' ? 'text' : 'file', name: i.kind === 'text' ? null : String(i.name || 'arquivo'), size: i.kind === 'text' ? 0 : Number(i.size) || 0,
+  const lista = itens.map(i => ({ kind: i.kind === 'text' ? 'text' : 'file', ...(i.kind === 'text' ? {} : { id: String(i.id) }), name: i.kind === 'text' ? null : String(i.name || 'arquivo'), size: i.kind === 'text' ? 0 : Number(i.size) || 0,
     chars: i.kind === 'text' ? String(i.text || '').length : null, expiresAt: Number(i.expiresAt) || Number(i.at) + ttlMs }))
   return { painel: 'sala', agora: Date.now(), sala: { privada, pin: privada ? null : pin, link: privada ? null : link, expiraEm: expiraEm || Math.max(0, ...lista.map(i => i.expiresAt)), ttlItemHoras: ttlMs / 3600e3 },
     itens: lista, limiteSalaBytes, atualizar }

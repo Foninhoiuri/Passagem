@@ -94,6 +94,8 @@ function criarPonte(info) {
     },
     chamarFerramenta: (nome, args) => pedir("tools/call", { name: nome, arguments: args || {} }),
     abrirLink: (url) => pedir("ui/open-link", { url }),
+    // O Claude pede a confirmação da pessoa e baixa o arquivo (a moldura isolada não baixa sozinha).
+    baixarArquivo: (arq) => pedir("ui/download-file", { contents: [{ type: "resource_link", uri: arq.url, name: arq.nome, mimeType: arq.tipo, size: arq.bytes }] }),
   };
 }
 

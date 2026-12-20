@@ -203,6 +203,10 @@ const TOOLS = [
       const c = room(sala, req); cleanupRoom(c); if (!alive(c)) throw new Error('Sala não encontrada ou expirada.')
       return { sala: c === '1' ? '1' : roomPin(c), ...(c !== '1' ? { link: `${ORIGIN}/${c}` } : {}), itens: items(c).map(brief), limites: { arquivoMB: limits.maxFileMb, salaMB: limits.maxRoomMb },
         __painel: painelSala(c, c === '1' ? '1' : roomPin(c)) } } },
+  { n: 'passagem_link_download', ui: { visibility: ['app'] }, d: 'Uso interno do painel da sala (botão Baixar): cria um link temporário de 15 min para um arquivo.', a: RO, p: { sala: roomProp, item: itemProp }, req: ['item'], run: async ({ sala, item }, req) => {
+      const c = room(sala, req), i = itemOf(c, item); if (i.kind === 'text') throw new Error('Este item é um texto, não um arquivo.')
+      audit(req, 'mcp-file-link', c); const out = { nome: i.name, bytes: i.size, tipo: i.type || 'application/octet-stream', url: newLink('get', { room: c, item: i.id }) }
+      return { __content: [{ type: 'text', text: JSON.stringify(out) }], __painel: out } } },
   { n: 'passagem_ler_texto', d: 'Lê o texto completo de um item de texto (Markdown, código ou comando).' + NOTE, a: RO, p: { sala: roomProp, item: itemProp }, req: ['item'], run: async ({ sala, item }, req) => {
       const i = itemOf(room(sala, req), item); if (i.kind !== 'text') throw new Error(`Este item é um arquivo (${i.name}); use passagem_baixar_arquivo.`)
       return { id: i.id, enviado: iso(i.at), texto: i.text } } },
@@ -234,7 +238,7 @@ const TOOLS = [
   { n: 'passagem_encerrar_sala', d: 'Encerra e apaga uma sala compartilhada com todos os itens. Irreversível: confirme com a pessoa. A sala privada não pode ser encerrada.', a: DEL, p: { sala: { type: 'string', description: 'Código de 6 números, link ou código longo.' } }, req: ['sala'], run: async ({ sala }, req) => {
       const c = room(sala, req); if (c === '1') throw new Error('A sala privada não pode ser encerrada.'); closeRoom(c); audit(req, 'mcp-room-close', c); return { encerrada: true } } },
 ]
-const schema = t => paineis.comPainel({ name: t.n, description: t.d, annotations: t.a, inputSchema: { type: 'object', properties: t.p, ...(t.req ? { required: t.req } : {}), additionalProperties: false } })
+const schema = t => paineis.comPainel({ name: t.n, description: t.d, annotations: t.a, ...(t.ui ? { _meta: { ui: t.ui } } : {}), inputSchema: { type: 'object', properties: t.p, ...(t.req ? { required: t.req } : {}), additionalProperties: false } })
 
 async function rpc(m, req) {
   if (!m || m.jsonrpc !== '2.0' || typeof m.method !== 'string') return { jsonrpc: '2.0', id: m?.id ?? null, error: { code: -32600, message: 'Requisição inválida.' } }
@@ -263,7 +267,7 @@ async function rpc(m, req) {
 async function transfer(req, res, id) {
   const t = links.get(id)
   if (!t || t.expires < Date.now()) throw error(404, 'Link vencido ou inexistente.')
-  if (t.kind === 'get') { if (!['GET', 'HEAD'].includes(req.method)) throw error(405, 'Use GET.'); if (!alive(t.room)) throw error(404, 'Sala não encontrada ou expirada.'); audit(req, 'mcp-file-download', t.room); return sendFile(req, res, t.room, t.item) }
+  if (t.kind === 'get') { if (!['GET', 'HEAD'].includes(req.method)) throw error(405, 'Use GET.'); if (!alive(t.room)) throw error(404, 'Sala não encontrada ou expirada.'); audit(req, 'mcp-file-download', t.room); res.setHeader('Access-Control-Allow-Origin', '*'); return sendFile(req, res, t.room, t.item) }
   if (req.method !== 'PUT') throw error(405, 'Use PUT (curl -T).')
   if (Number(req.headers['content-length']) !== t.size) throw error(400, `O corpo precisa ter exatamente ${t.size} bytes.`)
   links.delete(id) // vale um envio

@@ -42,6 +42,8 @@ Código em `server/paineis/` (HTML, CSS e JS sem dependências, montados num HTM
 ferramenta continua o mesmo. O painel não acessa a rede (CSP sem `connectDomains`), escreve só por `textContent`, nunca recebe o conteúdo dos textos
 (só o número de caracteres) e só abre links `https://` do próprio `PUBLIC_ORIGIN`. `PAINEL_VISUAL=claude` troca a noite violeta pelo tema do Claude.
 
+**Botão Baixar.** Cada arquivo do painel da sala tem um botão Baixar. O clique chama a ferramenta `passagem_link_download` (só do painel, `visibility: ["app"]`), que cria na hora um link de 15 min para aquele arquivo, e pede ao Claude (`ui/download-file`) que o baixe, com a confirmação dele. Se o Claude negar ou não suportar, aparece "Abrir no navegador". Nenhum link é criado antes do clique, e o link responde com `Access-Control-Allow-Origin: *` porque o anfitrião pode buscá-lo do navegador (o próprio link é a credencial, por 15 min).
+
 O arquivo grande não passa pelo Claude: o link vai direto do computador ao Passagem. O `curl -T` precisa terminar o envio em 2 minutos (limite do servidor);
 acima disso, use o app, que envia em partes e retoma.
 

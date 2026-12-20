@@ -104,6 +104,17 @@ try {
   const dl = await tool('passagem_baixar_arquivo', { sala: room.codigo6, item: fileId }); assert.match(dl.json.baixar_com, /curl/)
   const url = /"(http[^"]+)"/.exec(dl.json.baixar_com)[1]; let f = await fetch(url); assert.equal(f.status, 200)
   assert.ok(Buffer.from(await f.arrayBuffer()).equals(big), 'o arquivo volta idêntico')
+  // botão Baixar do painel da sala: ferramenta só do painel, link novo por clique, arquivo idêntico, e id só nos arquivos
+  const tl = (await rpc('tools/list')).result.tools
+  assert.deepEqual(tl.find(t => t.name === 'passagem_link_download')._meta.ui.visibility, ['app'], 'o botão chama uma ferramenta que só o painel usa')
+  const pan = (await rpc('tools/call', { name: 'passagem_ver_sala', arguments: { sala: room.codigo6 } })).result.structuredContent
+  assert.ok(pan.itens.some(i => i.kind === 'file' && i.id === fileId && i.name === 'dados.bin'), 'o painel recebe o id dos arquivos')
+  assert.ok(pan.itens.filter(i => i.kind === 'text').every(i => !('id' in i)), 'textos não levam id')
+  const ld = await tool('passagem_link_download', { sala: room.codigo6, item: fileId }); assert.ok(!ld.erro, ld.texto)
+  assert.equal(ld.x.structuredContent.nome, 'dados.bin'); assert.equal(ld.x.structuredContent.bytes, big.length)
+  const cf = await fetch(ld.json.url); assert.equal(cf.status, 200); assert.equal(cf.headers.get('access-control-allow-origin'), '*'); assert.ok(Buffer.from(await cf.arrayBuffer()).equals(big), 'o link do botão entrega o arquivo idêntico')
+  assert.ok((await tool('passagem_link_download', { sala: room.codigo6, item: 'a'.repeat(32) })).erro, 'item inexistente')
+  assert.ok((await tool('passagem_link_download', { sala: '000000', item: fileId })).erro, 'sala errada')
   // texto pequeno volta embutido
   const note = await tool('passagem_enviar_arquivo_pequeno', { sala: room.codigo6, nome: 'nota.md', conteudo_base64: Buffer.from('# oi').toString('base64') })
   assert.equal((await tool('passagem_baixar_arquivo', { sala: room.codigo6, item: note.json.enviado.id })).json.texto, '# oi')

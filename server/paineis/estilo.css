@@ -89,6 +89,7 @@ body {
 .botao { min-height: 44px; padding: 0 1rem; border: 0; border-radius: .8rem; font: 600 14px/1 var(--corpo); cursor: pointer;
   background: var(--fundo-2); color: var(--cor-texto); }
 .botao.principal { background: var(--violeta); color: #fff; }
+.botao.baixar { padding: 0 .8rem; font-size: 13px; }
 .botao:disabled { opacity: .55; cursor: default; }
 .botao:active { scale: .97; }
 button:focus-visible { outline: 2px solid var(--lilas); outline-offset: 3px; }
